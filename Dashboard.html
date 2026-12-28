@@ -21,7 +21,7 @@
     .btn{border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 13px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
     .btn.primary{background:var(--primary);color:#fff;border-color:var(--primary)}
     .btn.req{background:var(--req);color:#fff;border-color:var(--req)}
-    .btn.sm{padding:5px 9px;font-size:12px}
+    .btn.sm{padding:4px 9px;font-size:11.5px;border-radius:8px}
     .btn:disabled{opacity:.55;cursor:not-allowed}
 
     .wrap{max-width:1320px;margin:0 auto;padding:18px 20px 36px}
@@ -41,7 +41,11 @@
     .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-bottom:16px}
     .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
     .card h2{margin:0 0 10px;font-size:14px;font-weight:800}
-    .chart-box{position:relative;height:260px}
+    .card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+    .card-head h2{margin:0}
+    .chart-sub{font-size:11.5px;color:var(--muted);font-weight:600}
+    .chart-box{position:relative;height:280px}
+    canvas.clickable{cursor:pointer}
 
     .table-wrap{overflow:auto;max-height:460px}
     table{width:100%;border-collapse:collapse;font-size:13px}
@@ -143,8 +147,27 @@
     </section>
 
     <section class="charts">
-      <div class="card"><h2>Qty per Kategori</h2><div class="chart-box"><canvas id="chartCategory"></canvas></div></div>
-      <div class="card"><h2>Qty per Regional</h2><div class="chart-box"><canvas id="chartRegional"></canvas></div></div>
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 id="titleChartCategory">Qty per Kategori</h2>
+            <div class="chart-sub" id="subChartCategory">Klik bar untuk melihat per Material Name</div>
+          </div>
+          <button type="button" class="btn sm" id="btnBackCategory" style="display:none;">← Kembali</button>
+        </div>
+        <div class="chart-box"><canvas id="chartCategory" class="clickable"></canvas></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 id="titleChartRegional">Qty per Regional</h2>
+            <div class="chart-sub" id="subChartRegional">Klik bar untuk melihat per Stasiun</div>
+          </div>
+          <button type="button" class="btn sm" id="btnBackRegional" style="display:none;">← Kembali</button>
+        </div>
+        <div class="chart-box"><canvas id="chartRegional" class="clickable"></canvas></div>
+      </div>
     </section>
 
     <section class="card">
@@ -221,6 +244,35 @@
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     let allRows = [], templateItems = [], chartCat = null, chartReg = null;
+    let selectedCategoryDrill = '';
+    let selectedRegionalDrill = '';
+
+    const barValueLabelsPlugin = {
+      id: 'barValueLabels',
+      afterDatasetsDraw(chart) {
+        const { ctx, chartArea } = chart;
+        if (!chartArea) return;
+        const meta = chart.getDatasetMeta(0);
+        if (!meta || !meta.data) return;
+
+        ctx.save();
+        ctx.font = '700 11px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+        ctx.fillStyle = '#111827';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+
+        meta.data.forEach((bar, idx) => {
+          const raw = chart.data.datasets[0].data[idx];
+          const val = Number(raw) || 0;
+          if (val === 0) return;
+          const label = val.toLocaleString('id-ID');
+          const yPos = Math.max(bar.y - 4, chartArea.top + 12);
+          ctx.fillText(label, bar.x, yPos);
+        });
+
+        ctx.restore();
+      }
+    };
 
     function showNotice(msg, ok = true) {
       const el = $('notice');
@@ -275,7 +327,7 @@
         if (reg && r.REGIONAL !== reg) return false;
         if (cat && r.CATEGORY !== cat) return false;
         if (q) {
-          const hit = [r.ID,r.REF_ID,r.MATERIAL_NAME,r.MATERIAL_CODE,r.PO_NUMBER,r.STATUS,r.WAREHOUSE,r.PROJECT]
+          const hit = [r.ID,r.REF_ID,r.MATERIAL_NAME,r.MATERIAL_CODE,r.PO_NUMBER,r.STATUS,r.WAREHOUSE,r.PROJECT,r.AREA]
             .some(v => String(v || '').toLowerCase().includes(q));
           if (!hit) return false;
         }
@@ -283,29 +335,114 @@
       });
     }
 
+    function sumByKey(rows, keyFn) {
+      const map = {};
+      rows.forEach(r => {
+        const k = String(keyFn(r) || 'LAINNYA').trim() || 'LAINNYA';
+        const qty = Math.abs(Number(r.QTY) || 0);
+        map[k] = (map[k] || 0) + qty;
+      });
+      return Object.entries(map).sort((a, b) => b[1] - a[1]);
+    }
+
+    function buildBarChart(prev, canvasId, entries, color, onBarClick) {
+      if (prev) prev.destroy();
+      const labels = entries.map(e => e[0]);
+      const values = entries.map(e => e[1]);
+      const maxVal = values.length ? Math.max(...values) : 0;
+
+      return new Chart($(canvasId), {
+        type: 'bar',
+        plugins: [barValueLabelsPlugin],
+        data: {
+          labels,
+          datasets: [{
+            label: 'Qty',
+            data: values,
+            backgroundColor: color,
+            borderRadius: 6,
+            maxBarThickness: 56
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 20 } },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => `Qty: ${(Number(ctx.parsed.y) || 0).toLocaleString('id-ID')}`
+              }
+            }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              suggestedMax: maxVal > 0 ? maxVal * 1.15 : 10,
+              ticks: {
+                callback: v => Number(v).toLocaleString('id-ID')
+              }
+            }
+          },
+          onClick(event, elements) {
+            if (!onBarClick || !elements || !elements.length) return;
+            const idx = elements[0].index;
+            const label = labels[idx];
+            if (label) onBarClick(label);
+          }
+        }
+      });
+    }
+
     function renderCharts(rows) {
-      const sumBy = key => {
-        const map = {};
-        rows.forEach(r => {
-          const k = r[key] || 'LAINNYA';
-          const qty = Math.abs(Number(r.QTY) || 0);
-          map[k] = (map[k] || 0) + qty;
-        });
-        return map;
-      };
+      // 1. Kategori -> drill-down ke Material Name
+      const catNames = new Set(rows.map(r => String(r.CATEGORY || 'LAINNYA').trim() || 'LAINNYA'));
+      if (selectedCategoryDrill && !catNames.has(selectedCategoryDrill)) {
+        selectedCategoryDrill = '';
+      }
 
-      const buildChart = (prev, canvasId, map, color) => {
-        if (prev) prev.destroy();
-        const labels = Object.keys(map);
-        return new Chart($(canvasId), {
-          type: 'bar',
-          data: { labels, datasets: [{ label: 'Qty', data: labels.map(k => map[k]), backgroundColor: color, borderRadius: 6 }] },
-          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      if (selectedCategoryDrill) {
+        const catRows = rows.filter(r => (String(r.CATEGORY || 'LAINNYA').trim() || 'LAINNYA') === selectedCategoryDrill);
+        const matEntries = sumByKey(catRows, r => r.MATERIAL_NAME).slice(0, 20);
+        $('titleChartCategory').textContent = `Qty per Material — ${selectedCategoryDrill}`;
+        $('subChartCategory').textContent = 'Menampilkan top material (klik Kembali untuk ke Kategori)';
+        $('btnBackCategory').style.display = 'inline-flex';
+        chartCat = buildBarChart(chartCat, 'chartCategory', matEntries, '#0f766e', null);
+      } else {
+        const catEntries = sumByKey(rows, r => r.CATEGORY);
+        $('titleChartCategory').textContent = 'Qty per Kategori';
+        $('subChartCategory').textContent = 'Klik bar untuk melihat per Material Name';
+        $('btnBackCategory').style.display = 'none';
+        chartCat = buildBarChart(chartCat, 'chartCategory', catEntries, '#0f766e', label => {
+          selectedCategoryDrill = label;
+          renderCharts(rows);
         });
-      };
+      }
 
-      chartCat = buildChart(chartCat, 'chartCategory', sumBy('CATEGORY'), '#0f766e');
-      chartReg = buildChart(chartReg, 'chartRegional', sumBy('REGIONAL'), '#0369a1');
+      // 2. Regional -> drill-down ke Stasiun (AREA)
+      const regNames = new Set(rows.map(r => String(r.REGIONAL || 'LAINNYA').trim() || 'LAINNYA'));
+      if (selectedRegionalDrill && !regNames.has(selectedRegionalDrill)) {
+        selectedRegionalDrill = '';
+      }
+
+      if (selectedRegionalDrill) {
+        const regRows = rows.filter(r => (String(r.REGIONAL || 'LAINNYA').trim() || 'LAINNYA') === selectedRegionalDrill);
+        const stationEntries = sumByKey(regRows, r => r.AREA || r.WAREHOUSE || 'LAINNYA').slice(0, 20);
+        $('titleChartRegional').textContent = `Qty per Stasiun — ${selectedRegionalDrill}`;
+        $('subChartRegional').textContent = 'Menampilkan per Stasiun / Area (klik Kembali untuk ke Regional)';
+        $('btnBackRegional').style.display = 'inline-flex';
+        chartReg = buildBarChart(chartReg, 'chartRegional', stationEntries, '#0369a1', null);
+      } else {
+        const regEntries = sumByKey(rows, r => r.REGIONAL);
+        $('titleChartRegional').textContent = 'Qty per Regional';
+        $('subChartRegional').textContent = 'Klik bar untuk melihat per Stasiun';
+        $('btnBackRegional').style.display = 'none';
+        chartReg = buildBarChart(chartReg, 'chartRegional', regEntries, '#0369a1', label => {
+          selectedRegionalDrill = label;
+          renderCharts(rows);
+        });
+      }
     }
 
     function renderAll() {
@@ -584,6 +721,15 @@
         if (!el) return;
         el.addEventListener('input', renderAll);
         el.addEventListener('change', renderAll);
+      });
+
+      $('btnBackCategory').addEventListener('click', () => {
+        selectedCategoryDrill = '';
+        renderCharts(getFilteredRows());
+      });
+      $('btnBackRegional').addEventListener('click', () => {
+        selectedRegionalDrill = '';
+        renderCharts(getFilteredRows());
       });
 
       $('btnOpenMrModal').addEventListener('click', openMrModal);
