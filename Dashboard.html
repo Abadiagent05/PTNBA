@@ -54,7 +54,6 @@
     .brand-fallback{width:38px;height:38px;border-radius:9px;background:#ecfdf5;color:var(--primary);display:none;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0}
     .brand-text{display:flex;flex-direction:column;line-height:1.15}
     .brand-company{font-size:11px;font-weight:700;color:var(--muted);margin-top:2px}
-
   </style>
 </head>
 <body>
@@ -62,7 +61,7 @@
     <div class="brand">
       <div class="brand-lockup">
         <img
-          src="./logo.png"
+          src="./NBA.png"
           alt="Logo Perusahaan"
           class="brand-logo"
           onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
@@ -70,12 +69,17 @@
         <div class="brand-fallback" aria-hidden="true">PT</div>
         <div class="brand-text">
           <h1>Warehouse Dashboard</h1>
-          <div class="brand-company">PT.PULINTA</div>
+          <div class="brand-company">PT.NURIZ BERKAH ABADI</div>
         </div>
       </div>
       <span class="badge">GITHUB PAGES</span>
     </div>
 
+    <div class="nav-actions">
+      <a class="btn" href="./mobilewh.html">Form Mobile</a>
+      <button type="button" class="btn" id="btnRefresh">Refresh</button>
+      <button type="button" class="btn primary" id="btnExport">Export Recon</button>
+    </div>
   </header>
 
   <main class="wrap">
@@ -129,6 +133,7 @@
 
     function showNotice(msg, ok = true) {
       const el = $('notice');
+      if (!el) return;
       el.textContent = msg;
       el.className = 'notice show ' + (ok ? 'ok' : 'err');
     }
@@ -151,6 +156,7 @@
     function populateFilterOptions(rows) {
       const fill = (selId, key) => {
         const sel = $(selId);
+        if (!sel) return;
         const prev = sel.value;
         const vals = [...new Set(rows.map(r => r[key]).filter(Boolean))].sort();
         sel.innerHTML = '<option value="">Semua</option>' + vals.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
@@ -189,10 +195,8 @@
         const map = {};
         rows.forEach(r => {
           const k = r[key] || 'LAINNYA';
-          const qty = Number(r.QTY) || 0;
-          const sign = String(r.TYPE || '').toUpperCase() === 'OUTBOUND' ? -qty : qty;
-          map[k] = (map[k] || 0) + Math.abs(qty);
-          if (key === '_net') map[k] = (map[k] || 0) + sign;
+          const qty = Math.abs(Number(r.QTY) || 0);
+          map[k] = (map[k] || 0) + qty;
         });
         return map;
       };
@@ -249,7 +253,8 @@
     }
 
     async function loadData() {
-      $('btnRefresh').disabled = true;
+      const btn = $('btnRefresh');
+      if (btn) btn.disabled = true;
       try {
         const data = await apiCall('getWarehouseMobileData');
         allRows = Array.isArray(data.rows) ? data.rows : [];
@@ -260,12 +265,13 @@
         showNotice('Gagal memuat dashboard: ' + err.message, false);
         $('tblBody').innerHTML = `<tr><td colspan="11" class="empty">${esc(err.message)}</td></tr>`;
       } finally {
-        $('btnRefresh').disabled = false;
+        if (btn) btn.disabled = false;
       }
     }
 
     async function handleExport() {
-      $('btnExport').disabled = true;
+      const btn = $('btnExport');
+      if (btn) btn.disabled = true;
       showNotice('Menyiapkan export Recon Material...', true);
       try {
         const payload = {
@@ -275,35 +281,28 @@
           category: $('fCategory').value
         };
         const res = await apiCall('exportReconMaterialExcel', payload);
-        if (res.url) {
+        if (res.base64) {
+          const link = document.createElement('a');
+          link.href = 'data:' + (res.mimeType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') + ';base64,' + res.base64;
+          link.download = res.fileName || 'Recon_Material.xlsx';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          showNotice('File ' + link.download + ' berhasil diunduh.', true);
+        } else if (res.url) {
           window.open(res.url, '_blank', 'noopener');
           showNotice('Export selesai. File dibuka di tab baru.', true);
         } else {
-          showNotice('Export selesai.', true);
+          showNotice(res.message || 'Export selesai.', true);
         }
       } catch (err) {
         showNotice('Export gagal: ' + err.message, false);
       } finally {
-        $('btnExport').disabled = false;
+        if (btn) btn.disabled = false;
       }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-      const qs = new URLSearchParams(location.search);
-      if (qs.get('from')) $('fFrom').value = qs.get('from');
-      if (qs.get('to')) $('fTo').value = qs.get('to');
-      if (qs.get('regional')) $('fRegional').value = qs.get('regional');
-
-      ['fFrom','fTo','fType','fRegional','fCategory','fSearch'].forEach(id => {
-        $(id).addEventListener('input', renderAll);
-        $(id).addEventListener('change', renderAll);
-      });
-      $('btnRefresh').addEventListener('click', loadData);
-      $('btnExport').addEventListener('click', handleExport);
-
-      loadData();
-    });
-    (function applyBranding() {
       const cfg = window.APP_CONFIG || {};
       const company = cfg.COMPANY_NAME || 'PT.NURIZ BERKAH ABADI';
       const logoUrl = cfg.LOGO_URL || './NBA.png';
@@ -311,11 +310,30 @@
       document.querySelectorAll('.brand-company').forEach(el => {
         el.textContent = company;
       });
-
       document.querySelectorAll('.brand-logo').forEach(img => {
+        img.style.display = '';
         img.src = logoUrl;
       });
-    })();
+
+      const qs = new URLSearchParams(location.search);
+      if (qs.get('from')) $('fFrom').value = qs.get('from');
+      if (qs.get('to')) $('fTo').value = qs.get('to');
+      if (qs.get('regional')) $('fRegional').value = qs.get('regional');
+
+      ['fFrom','fTo','fType','fRegional','fCategory','fSearch'].forEach(id => {
+        const el = $(id);
+        if (!el) return;
+        el.addEventListener('input', renderAll);
+        el.addEventListener('change', renderAll);
+      });
+
+      const btnRefresh = $('btnRefresh');
+      const btnExport = $('btnExport');
+      if (btnRefresh) btnRefresh.addEventListener('click', loadData);
+      if (btnExport) btnExport.addEventListener('click', handleExport);
+
+      loadData();
+    });
   </script>
 </body>
 </html>
