@@ -54,6 +54,13 @@
     .brand-fallback{width:38px;height:38px;border-radius:9px;background:#ecfdf5;color:var(--primary);display:none;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0}
     .brand-text{display:flex;flex-direction:column;line-height:1.15}
     .brand-company{font-size:11px;font-weight:700;color:var(--muted);margin-top:2px}
+
+    .modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+    .modal-backdrop.open{display:flex}
+    .modal-box{width:100%;max-width:440px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 16px 40px rgba(15,23,42,.18)}
+    .modal-box h3{margin:0 0 12px;font-size:16px;font-weight:800}
+    .modal-grid{display:grid;gap:10px}
+    .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
   </style>
 </head>
 <body>
@@ -125,6 +132,36 @@
     </section>
   </main>
 
+  <div class="modal-backdrop" id="exportModal" aria-hidden="true">
+    <div class="modal-box">
+      <h3>Export Recon Material</h3>
+      <div class="modal-grid">
+        <div>
+          <label for="expPoNumber">No PO (Wajib)</label>
+          <select id="expPoNumber">
+            <option value="">-- Pilih No PO --</option>
+          </select>
+        </div>
+        <div>
+          <label for="expMitra">Mitra</label>
+          <input type="text" id="expMitra" placeholder="Opsional" />
+        </div>
+        <div>
+          <label for="expStasiun">Stasiun / Area</label>
+          <input type="text" id="expStasiun" placeholder="Opsional" />
+        </div>
+        <div>
+          <label for="expAlamat">Alamat Gudang</label>
+          <input type="text" id="expAlamat" placeholder="Opsional" />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="btnCancelExport">Batal</button>
+        <button type="button" class="btn primary" id="btnConfirmExport">Download Excel</button>
+      </div>
+    </div>
+  </div>
+
   <script src="./config.js"></script>
   <script>
     const $ = id => document.getElementById(id);
@@ -139,10 +176,14 @@
     }
 
     async function apiCall(action, payload = {}) {
-      const apiUrl = window.APP_CONFIG && window.APP_CONFIG.API_URL;
-      if (!apiUrl || apiUrl.includes('DEPLOYMENT_ID')) {
+      const cfg = window.APP_CONFIG || {};
+      const apiUrl = (cfg.API_URL || '').trim()
+        || 'https://script.google.com/macros/s/AKfycbyRaKPWQFKQZE1DifyNZiZoToyKOU2NhsxgIgQ1sNqTUy4O4QQqA8S2gIQ0zmQo58OY/exec';
+
+      if (apiUrl.includes('DEPLOYMENT_ID')) {
         throw new Error('Atur API_URL di config.js terlebih dahulu.');
       }
+
       const res = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -269,42 +310,88 @@
       }
     }
 
+    function openExportModal() {
+      const sel = $('expPoNumber');
+      const prev = sel.value;
+      const poList = [...new Set(
+        allRows.map(r => String(r.PO_NUMBER || '').trim()).filter(Boolean)
+      )].sort();
+
+      if (!poList.length) {
+        showNotice('Tidak ada No PO pada data transaksi.', false);
+        return;
+      }
+
+      sel.innerHTML = '<option value="">-- Pilih No PO --</option>' +
+        poList.map(po => `<option value="${esc(po)}">${esc(po)}</option>`).join('');
+      if (poList.includes(prev)) sel.value = prev;
+
+      $('exportModal').classList.add('open');
+      $('exportModal').setAttribute('aria-hidden', 'false');
+    }
+
+    function closeExportModal() {
+      $('exportModal').classList.remove('open');
+      $('exportModal').setAttribute('aria-hidden', 'true');
+    }
+
     async function handleExport() {
-      const btn = $('btnExport');
-      if (btn) btn.disabled = true;
-      showNotice('Menyiapkan export Recon Material...', true);
+      const poNumber = ($('expPoNumber').value || '').trim();
+      if (!poNumber) {
+        showNotice('Silakan pilih No PO terlebih dahulu sebelum export Recon.', false);
+        $('expPoNumber').focus();
+        return;
+      }
+
+      const btnConfirm = $('btnConfirmExport');
+      const btnExport = $('btnExport');
+      if (btnConfirm) btnConfirm.disabled = true;
+      if (btnExport) btnExport.disabled = true;
+      showNotice(`Menyiapkan export Recon Material untuk PO ${poNumber}...`, true);
+
       try {
         const payload = {
+          poNumber: poNumber,
           from: $('fFrom').value,
           to: $('fTo').value,
           regional: $('fRegional').value,
-          category: $('fCategory').value
+          category: $('fCategory').value,
+          headerMeta: {
+            noPo: poNumber,
+            mitra: ($('expMitra').value || '').trim(),
+            stasiun: ($('expStasiun').value || '').trim(),
+            alamatGudang: ($('expAlamat').value || '').trim()
+          }
         };
+
         const res = await apiCall('exportReconMaterialExcel', payload);
         if (res.base64) {
           const link = document.createElement('a');
           link.href = 'data:' + (res.mimeType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') + ';base64,' + res.base64;
-          link.download = res.fileName || 'Recon_Material.xlsx';
+          link.download = res.fileName || `Recon_Material_${poNumber}.xlsx`;
           document.body.appendChild(link);
           link.click();
           link.remove();
-          showNotice('File ' + link.download + ' berhasil diunduh.', true);
+          closeExportModal();
+          showNotice(`File ${link.download} berhasil diunduh.`, true);
         } else if (res.url) {
           window.open(res.url, '_blank', 'noopener');
+          closeExportModal();
           showNotice('Export selesai. File dibuka di tab baru.', true);
         } else {
-          showNotice(res.message || 'Export selesai.', true);
+          showNotice(res.message || 'Export selesai.', false);
         }
       } catch (err) {
         showNotice('Export gagal: ' + err.message, false);
       } finally {
-        if (btn) btn.disabled = false;
+        if (btnConfirm) btnConfirm.disabled = false;
+        if (btnExport) btnExport.disabled = false;
       }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
       const cfg = window.APP_CONFIG || {};
-      const company = cfg.COMPANY_NAME || 'PTNBA';
+      const company = cfg.COMPANY_NAME || 'PT.NURIZ BERKAH ABADI';
       const logoUrl = cfg.LOGO_URL || './NBA.png';
 
       document.querySelectorAll('.brand-company').forEach(el => {
@@ -329,8 +416,19 @@
 
       const btnRefresh = $('btnRefresh');
       const btnExport = $('btnExport');
+      const btnCancelExport = $('btnCancelExport');
+      const btnConfirmExport = $('btnConfirmExport');
+      const exportModal = $('exportModal');
+
       if (btnRefresh) btnRefresh.addEventListener('click', loadData);
-      if (btnExport) btnExport.addEventListener('click', handleExport);
+      if (btnExport) btnExport.addEventListener('click', openExportModal);
+      if (btnCancelExport) btnCancelExport.addEventListener('click', closeExportModal);
+      if (btnConfirmExport) btnConfirmExport.addEventListener('click', handleExport);
+      if (exportModal) {
+        exportModal.addEventListener('click', e => {
+          if (e.target === exportModal) closeExportModal();
+        });
+      }
 
       loadData();
     });
