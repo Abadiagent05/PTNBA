@@ -56,6 +56,9 @@ html,body{height:auto}body{grid-template-columns:400px 1fr;grid-template-rows:au
 
 <section id="data">
 <button id="muat">Muat ulang dari spreadsheet</button>
+<h3>Koneksi Web App (untuk GitHub)</h3>
+<label>URL Google Apps Script (/exec)<input id="gasUrl" placeholder="https://script.google.com/macros/s/.../exec"></label>
+<button id="simpanUrl">Simpan URL &amp; Muat</button>
 <h3>Aturan kelayakan</h3>
 <label>Panjang drop maksimum (m)<input id="max" type="number" value="250"></label>
 <label>Jarak antar tiang maksimum (m)<input id="span" type="number" value="60"></label>
@@ -67,6 +70,9 @@ html,body{height:auto}body{grid-template-columns:400px 1fr;grid-template-rows:au
 <div id="bawah"><button id="unduh">Download Excel</button><button id="rst">Reset filter</button><span id="jml"></span>
 <div id="tbl"></div><button id="prev">Sebelumnya</button><button id="next">Berikutnya</button><span id="hal"></span></div>
 <script>
+// Tempel URL Web App Apps Script (/exec) Anda di sini agar otomatis jalan di GitHub:
+const DEFAULT_GAS_URL = 'GANTI_DENGAN_URL_WEB_APP_EXEC_ANDA';
+
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const kosong=()=>({odc:[],odp:[],tiang:[],plg:[],pros:[]});
 let D=kosong();const map=L.map('map',{preferCanvas:true}).setView([-6.2,106.82],12);
@@ -75,6 +81,54 @@ const tile=n=>L.tileLayer(E+n+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativ
 const jalan=tile('World_Street_Map').addTo(map);
 L.control.layers({Jalan:jalan,Satelit:tile('World_Imagery')}).addTo(map);
 const net=L.layerGroup().addTo(map),pick=L.layerGroup().addTo(map);
+
+// Jembatan otomatis: pakai google.script.run jika di Apps Script, atau fetch ke Web App jika di GitHub
+const isGAS = () => typeof google !== 'undefined' && google.script && google.script.run;
+const getGasUrl = () => {
+  const saved = localStorage.getItem('ftth_gas_url') || '';
+  if (saved) return saved;
+  return DEFAULT_GAS_URL.startsWith('http') ? DEFAULT_GAS_URL : '';
+};
+$('#gasUrl').value = getGasUrl();
+$('#simpanUrl').onclick = () => {
+  const u = $('#gasUrl').value.trim();
+  if (!u.startsWith('http')) { alert('Masukkan URL Web App Apps Script yang valid (https://script.google.com/macros/s/.../exec)'); return; }
+  localStorage.setItem('ftth_gas_url', u);
+  muat();
+};
+
+async function panggilServer(method, payload) {
+  if (isGAS()) {
+    return new Promise((resolve, reject) => {
+      const runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      if (payload !== undefined) runner[method](payload);
+      else runner[method]();
+    });
+  }
+  const url = getGasUrl();
+  if (!url) {
+    throw new Error('URL Apps Script (/exec) belum diatur. Buka tab "Data" dan masukkan URL Web App Anda.');
+  }
+  if (method === 'ambilData') {
+    const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=ambilData');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    return data;
+  }
+  const body = method === 'simpanProspek'
+    ? { action: 'simpanProspek', data: payload }
+    : { action: 'unduhPelanggan', ids: payload };
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const out = await res.json();
+  if (!out.ok) throw new Error(out.error || 'Gagal memproses permintaan');
+  return method === 'unduhPelanggan' ? out.rows : out;
+}
 
 const key=s=>String(s??'').trim().toUpperCase();
 const status=s=>{s=String(s??'').toLowerCase();return /Isolir|isolir/.test(s)?'Isolir':/ready.to.dismantle|dismantling/.test(s)?'ready-to-dismantle':/non.?aktif|tidak aktif|inactive|term|berhenti|cabut|dismantle/.test(s)?'Berhenti':/aktif|active/.test(s)?'Aktif':'Tidak diketahui'};
@@ -96,14 +150,13 @@ function baris(r,k){
  return{nama:g('labelodp18','labelodp','kodeodp','nama','label','namaodc','namaodp','namatiang','labelpole','pole','name'),kapasitas:g('kapasitas','totalodpport','odpport','port'),used:g('portused'),st:g('odpstatus'),idle:g('portidle'),odc:g('labelodc14','labelodc','odc','namaodc'),...c};
 }
 function impor(rows,k){
- const x=rows.map(r=>baris(r,k));
+ const x=(rows||[]).map(r=>baris(r,k));
  if(k==='plg'){const m=new Map(D.plg.map(p=>[key(p.id),p]));let n=0;
   for(const p of x){if(!p.id)continue;const lama=m.get(key(p.id))||{};for(const f in p)if(p[f]==='')delete p[f];m.set(key(p.id),{...lama,...p,asli:{...lama.asli,...p.asli}});n++}
   D.plg=[...m.values()];return n}
  const ok=x.filter(o=>o.nama&&(k==='odp'||has(o)));if(ok.length)D[k]=ok;return ok.length;
 }
 
-// Emoji digambar sekali per warna, lalu ditempel di kanvas peta
 const cache={};
 function sprite(ch,color){
  const k=ch+color;if(cache[k])return cache[k];
@@ -152,9 +205,18 @@ function daftar(){
  $('#prev').disabled=hal===0;$('#next').disabled=hal>=n-1;
 }
 $('#prev').onclick=()=>{hal--;daftar()};$('#next').onclick=()=>{hal++;daftar()};$('#rst').onclick=()=>saring(null);
-$('#unduh').onclick=()=>{const ids=plgF().map(p=>key(p.id)),b=$('#unduh');if(!ids.length){alert('Tidak ada data untuk diunduh.');return}b.disabled=true;
- google.script.run.withSuccessHandler(r=>{b.disabled=false;const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(r),'Pelanggan');XLSX.writeFile(wb,'data_pelanggan.xlsx')})
-  .withFailureHandler(e=>{b.disabled=false;alert('Gagal mengunduh: '+e.message)}).unduhPelanggan(ids)};
+$('#unduh').onclick=async()=>{
+ const ids=plgF().map(p=>key(p.id)),b=$('#unduh');
+ if(!ids.length){alert('Tidak ada data untuk diunduh.');return}
+ b.disabled=true;
+ try{
+  const r=await panggilServer('unduhPelanggan',ids);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(r),'Pelanggan');
+  XLSX.writeFile(wb,'data_pelanggan.xlsx');
+ }catch(e){alert('Gagal mengunduh: '+e.message)}
+ finally{b.disabled=false}
+};
 function tab(t){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t))}
 function fokus(o){pick.clearLayers();L.circleMarker([o.lat,o.lon],{radius:13,color:'#d500f9',fill:false,weight:3}).addTo(pick);map.setView([o.lat,o.lon],18)}
 
@@ -168,7 +230,6 @@ function showOdp(o){
 }
 $('#q').onkeydown=e=>{if(e.key!=='Enter')return;const k=key(e.target.value),p=D.plg.find(p=>key(p.id)===k),o=D.odp.find(o=>key(o.nama)===k);if(p)showPlg(p);else if(o)showOdp(o);else $('#hasil').textContent='Tidak ditemukan. Cek ID atau impor data di tab Data.'};
 
-// Rute terpendek lewat tiang (Dijkstra)
 function rute(a,b){
  const span=+$('#span').value,max=+$('#max').value;
  const n=[a,...D.tiang.filter(t=>jarak(t,a)<=max),b],d=n.map(()=>Infinity),prev=[],sisaN=new Set(n.keys());d[0]=0;
@@ -191,10 +252,17 @@ function cek(){
 }
 $('#cek').onclick=cek;
 map.on('click',e=>{if($('#daftar').classList.contains('on')){$('#fk').value=e.latlng.lat.toFixed(6)+', '+e.latlng.lng.toFixed(6);cek()}});
-$('#simpan').onclick=()=>{const c=teksKoord($('#fk').value),nama=$('#fn').value.trim();if(!nama||!has(c)){alert('Isi nama dan koordinat.');return}
- const p={tanggal:new Date().toLocaleDateString('sv'),nama,hp:$('#fh').value,paket:$('#fp').value,sales:$('#fs').value,odp:$('#fo').value,...c},b=$('#simpan');b.disabled=true;
- google.script.run.withSuccessHandler(()=>{b.disabled=false;D.pros.push(p);ringkas();['#fn','#fh'].forEach(s=>$(s).value='')})
-  .withFailureHandler(e=>{b.disabled=false;alert('Gagal menyimpan (perlu akses edit): '+e.message)}).simpanProspek(p)};
+$('#simpan').onclick=async()=>{
+ const c=teksKoord($('#fk').value),nama=$('#fn').value.trim();
+ if(!nama||!has(c)){alert('Isi nama dan koordinat.');return}
+ const p={tanggal:new Date().toLocaleDateString('sv'),nama,hp:$('#fh').value,paket:$('#fp').value,sales:$('#fs').value,odp:$('#fo').value,...c},b=$('#simpan');
+ b.disabled=true;
+ try{
+  await panggilServer('simpanProspek',p);
+  D.pros.push(p);ringkas();['#fn','#fh'].forEach(s=>$(s).value='');
+ }catch(e){alert('Gagal menyimpan (perlu akses edit): '+e.message)}
+ finally{b.disabled=false}
+};
 function ringkas(){
  const P=plgF(),semua=[...P,...(F?[]:D.pros)],bln=x=>{const s=String(x.tanggal||''),a=s.match(/^(\d{4})-(\d\d)/),b=s.match(/^\d{1,2}[\/-](\d{1,2})[\/-](\d{4})/);return a?a[1]+'-'+a[2]:b?b[2]+'-'+b[1].padStart(2,'0'):''};
  $('#sOut').innerHTML=`<h3>Prospek terdaftar: ${D.pros.length}</h3><h3>Per bulan</h3>${tabel(hitung(semua,bln).sort().reverse())}<h3>Per sales</h3>${tabel(hitung(semua,x=>x.sales))}<h3>Per paket</h3>${tabel(hitung(semua,x=>x.paket))}<p class="m">"(kosong)" berarti data sumber tidak punya kolom tersebut.</p>`;
@@ -208,11 +276,15 @@ function semua(zoom){idx=null;const t=gambar();ringkas();kartu();daftar();if(zoo
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 ['#max','#span','#cap'].forEach(s=>$(s).onchange=()=>semua());
 window.onerror=m=>{$('#jml').textContent=$('#hasil').textContent='Error: '+m};
-function muat(){F=null;hal=0;$('#jml').textContent=$('#hasil').textContent='Memuat data...';
- google.script.run.withSuccessHandler(r=>{D=kosong();D.pros=r.pros;
+async function muat(){
+ F=null;hal=0;$('#jml').textContent=$('#hasil').textContent='Memuat data...';
+ try{
+  const r=await panggilServer('ambilData');
+  D=kosong();D.pros=r.pros||[];
   impor(r.plg,'plg');impor(r.aset,'odp');impor(r.tiang,'tiang');impor(r.odc,'odc');
   for(const o of D.odp)if(o.odc&&!D.odc.some(c=>key(c.nama)===key(o.odc)))D.odc.push({nama:o.odc});
-  pick.clearLayers();$('#hasil').textContent='';semua(true)})
- .withFailureHandler(e=>$('#jml').textContent=$('#hasil').textContent='Gagal memuat: '+e.message).ambilData()}
+  pick.clearLayers();$('#hasil').textContent='';semua(true);
+ }catch(e){$('#jml').textContent=$('#hasil').textContent='Gagal memuat: '+e.message}
+}
 $('#muat').onclick=muat;semua();muat();
 </script></body></html>
