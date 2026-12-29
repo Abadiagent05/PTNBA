@@ -27,7 +27,7 @@ const KOLOM = {
   pros: ['tanggal','nama','hp','paket','sales','odp','lat','lon']
 };
 
-const NAMA_HTML = 'monitoring_asset';
+const NAMA_HTML = 'Monitoring_Asset';
 
 function doGet(e) {
   // Jika dipanggil dari GitHub dengan ?action=ambilData, kembalikan JSON
