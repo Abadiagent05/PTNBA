@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard FTTH</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{color-scheme:light dark;--bg:#eef2f4;--p:#fff;--t:#13232e;--m:#5b6d79;--l:#d3dde3;--a:#0b6e99}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1a21;--p:#17252e;--t:#e6eef2;--m:#94a8b4;--l:#2b3d49;--a:#4cb7e0}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:14px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--t);display:grid;grid-template-columns:400px 1fr}
+aside{overflow:auto;padding:12px;background:var(--p);border-right:1px solid var(--l)}#map{height:100%}
+h1{font-size:18px;margin:0 0 8px}h3{font-size:14px;margin:14px 0 6px}
+nav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:2px solid var(--l);padding-bottom:6px}
+button,input,select{font:inherit;padding:6px 8px;border:1px solid var(--l);border-radius:4px;background:var(--p);color:var(--t)}
+button{cursor:pointer}button.on{background:var(--a);color:var(--p);border-color:var(--a)}
+input,select{width:100%;margin:3px 0}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--l);padding:4px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.m{color:var(--m);font-size:12px}section{display:none}section.on{display:block}
+.card{border:1px solid var(--l);border-left:5px solid var(--a);padding:8px;margin:6px 0;cursor:pointer}
+@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:55% 45%}}
+html,body{height:auto}body{grid-template-columns:400px 1fr;grid-template-rows:auto 70vh auto}
+#kartu,#bawah{grid-column:1/-1;padding:10px;min-width:0}#kartu{display:flex;flex-wrap:wrap;gap:8px}
+#kartu button{min-width:130px;text-align:left}#kartu b{display:block;font-size:22px}
+#bawah{overflow-x:auto;background:var(--p)}#bawah button{margin:4px 4px 4px 0}#tbl tr[data-id]{cursor:pointer}
+@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:auto 60vh 60vh auto}}
+#atas{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;min-width:0}#kartu{flex:1}
+#logo{padding:10px;text-align:center;font-weight:700;font-size:12px;width:150px}#logo img{max-width:100%;max-height:80px}
+</style></head><body>
+<div id="atas"><div id="logo"><img src="https://drive.google.com/thumbnail?id=1f2aI4FAnHO-BBSkBNM8QlHZnNMd4Owi9&amp;sz=w400" alt="Logo" referrerpolicy="no-referrer" onerror="this.style.display='none'"><div>PT. NURIZ BERKAH ABADI</div></div><div id="kartu"></div></div>
+<aside>
+<h1>Dashboard FTTH</h1>
+<nav><button data-t="net" class="on">Jaringan</button><button data-t="sales">Sales</button><button data-t="kond">Kondisi</button><button data-t="daftar">Pendaftaran</button><button data-t="data">Data</button></nav>
+
+<section id="net" class="on">
+<h3>Cari pelanggan atau ODP</h3>
+<input id="q" placeholder="ID pelanggan / nama ODP, lalu Enter">
+<div id="hasil"></div><div id="ring"></div>
+<p class="m">🔺 ODP: hijau = ada port, merah = penuh, oranye = ada pelanggan Isolir.<br>🏚️ Pelanggan: hijau = aktif, oranye = Isolir, ungu = ready-to-dismantle, merah = berhenti.<br>🔸 ODC: biru. 🟡 Pole: abu-abu.</p>
+</section>
+
+<section id="sales"><div id="sOut"></div></section>
+<section id="kond"><div id="kOut"></div></section>
+
+<section id="daftar">
+<h3>Cek lokasi pemasangan</h3>
+<input id="fk" placeholder="Koordinat: -6.200000, 106.816000 (atau klik peta)">
+<button id="cek">Cek ODP terdekat</button>
+<div id="kand"></div>
+<h3>Daftarkan calon pelanggan</h3>
+<input id="fn" placeholder="Nama"><input id="fh" placeholder="No. HP"><input id="fp" placeholder="Paket"><input id="fs" placeholder="Nama sales">
+<select id="fo"><option value="">Pilih ODP (cek lokasi dulu)</option></select>
+<button id="simpan">Simpan pendaftaran</button>
+<div id="pros"></div>
+</section>
+
+<section id="data">
+<button id="muat">Muat ulang dari spreadsheet</button>
+<h3>Aturan kelayakan</h3>
+<label>Panjang drop maksimum (m)<input id="max" type="number" value="250"></label>
+<label>Jarak antar tiang maksimum (m)<input id="span" type="number" value="60"></label>
+<label>Kapasitas ODP jika kolom kosong<input id="cap" type="number" value="8"></label>
+<div id="info" class="m"></div>
+</section>
+</aside>
+<div id="map"></div>
+<div id="bawah"><button id="unduh">Download Excel</button><button id="rst">Reset filter</button><span id="jml"></span>
+<div id="tbl"></div><button id="prev">Sebelumnya</button><button id="next">Berikutnya</button><span id="hal"></span></div>
+<script>
+const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const kosong=()=>({odc:[],odp:[],tiang:[],plg:[],pros:[]});
+let D=kosong();const map=L.map('map',{preferCanvas:true}).setView([-6.2,106.82],12);
+const E='https://server.arcgisonline.com/ArcGIS/rest/services/';
+const tile=n=>L.tileLayer(E+n+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:18,attribution:'Tiles © Esri'});
+const jalan=tile('World_Street_Map').addTo(map);
+L.control.layers({Jalan:jalan,Satelit:tile('World_Imagery')}).addTo(map);
+const net=L.layerGroup().addTo(map),pick=L.layerGroup().addTo(map);
+
+const key=s=>String(s??'').trim().toUpperCase();
+const status=s=>{s=String(s??'').toLowerCase();return /Isolir|isolir/.test(s)?'Isolir':/ready.to.dismantle|dismantling/.test(s)?'ready-to-dismantle':/non.?aktif|tidak aktif|inactive|term|berhenti|cabut|dismantle/.test(s)?'Berhenti':/aktif|active/.test(s)?'Aktif':'Tidak diketahui'};
+const has=o=>Number.isFinite(o.lat)&&Number.isFinite(o.lon);
+function coord(a,b){const n=v=>{const t=String(v??'').trim().toUpperCase(),x=parseFloat(t.replace(',','.'));return t.endsWith('S')?-Math.abs(x):x};let lat=n(a),lon=n(b);if(Math.abs(lat)>90&&Math.abs(lon)<=90)[lat,lon]=[lon,lat];return Math.abs(lat)<=90&&Math.abs(lon)<=180?{lat,lon}:{}}
+const teksKoord=s=>{const m=String(s??'').match(/(-?\d+\.\d+)[\s,;]+(-?\d+\.\d+)/);return m?coord(m[1],m[2]):{}};
+const jarak=(a,b)=>map.distance([a.lat,a.lon],[b.lat,b.lon]);
+let idx=null;
+const anggota=o=>{if(!idx){idx=new Map();for(const p of D.plg){const k=key(p.odp);if(!idx.has(k))idx.set(k,[]);idx.get(k).push(p)}}return idx.get(key(o.nama))||[]};
+const cap=o=>+o.kapasitas||+$('#cap').value;
+const sisa=o=>cap(o)-(o.used!==undefined&&o.used!==''?+o.used:anggota(o).filter(p=>status(p.status)!=='Berhenti').length);
+
+function baris(r,k){
+ const o={};for(const h in r)o[h.toLowerCase().replace(/[^a-z0-9]/g,'')]=String(r[h]??'').trim();
+ const g=(...n)=>{for(const x of n)if(o[x])return o[x];return''};
+ let c=coord(g('lat','latitude','latitudeodp','latitudeodc','latitudepole'),g('lon','lng','long','longitude','longitudeodp','longitudeodc','longitudepole'));
+ if(!has(c))c=teksKoord(g('koordinat','titikkoordinat','titikkordinat','coordinate','coordinates'));
+ if(k==='plg')return{telp:g('nomorteleponpelanggan'),port:g('portodp'),id:g('idpelanggan','customerid','id'),odp:g('odp','namaodp','kodeodp'),status:g('status','statuspelanggan'),nama:g('nama','namapelanggan','customername'),tanggal:g('tanggal','tanggaldaftar','tanggalaktivasi','createdat'),sales:g('sales','namasales'),paket:g('paket','namapaket','package','informasipaket'),...c,asli:r};
+ return{nama:g('labelodp18','labelodp','kodeodp','nama','label','namaodc','namaodp','namatiang','labelpole','pole','name'),kapasitas:g('kapasitas','totalodpport','odpport','port'),used:g('portused'),st:g('odpstatus'),idle:g('portidle'),odc:g('labelodc14','labelodc','odc','namaodc'),...c};
+}
+function impor(rows,k){
+ const x=rows.map(r=>baris(r,k));
+ if(k==='plg'){const m=new Map(D.plg.map(p=>[key(p.id),p]));let n=0;
+  for(const p of x){if(!p.id)continue;const lama=m.get(key(p.id))||{};for(const f in p)if(p[f]==='')delete p[f];m.set(key(p.id),{...lama,...p,asli:{...lama.asli,...p.asli}});n++}
+  D.plg=[...m.values()];return n}
+ const ok=x.filter(o=>o.nama&&(k==='odp'||has(o)));if(ok.length)D[k]=ok;return ok.length;
+}
+
+// Emoji digambar sekali per warna, lalu ditempel di kanvas peta
+const cache={};
+function sprite(ch,color){
+ const k=ch+color;if(cache[k])return cache[k];
+ const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');
+ x.font='48px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(ch,32,34);
+ x.globalCompositeOperation='source-in';x.fillStyle=color;x.fillRect(0,0,64,64);
+ return cache[k]=c;
+}
+const Ikon=L.CircleMarker.extend({_updatePath(){const r=this._renderer;if(!r._drawing||this._empty())return;const p=this._point,s=this._radius*2.8;r._ctx.drawImage(this.options.img,p.x-s/2,p.y-s/2,s,s)}});
+let mode='semua';
+const pilih=L.control({position:'topright'});
+pilih.onAdd=()=>{const e=document.createElement('select');e.style.width='auto';e.innerHTML='<option value="semua">Tampilkan semua</option><option value="odc">Hanya ODC</option><option value="odp">Hanya ODP</option>';
+ e.onchange=()=>{mode=e.value;pick.clearLayers();semua(true);if(mode==='odc'&&!D.odc.some(has))alert('Belum ada koordinat ODC. Tambahkan tab ODC berkolom nama, latitude, longitude.')};
+ L.DomEvent.disableClickPropagation(e);return e};
+pilih.addTo(map);
+function gambar(){
+ net.clearLayers();const titik=[];
+ const dot=(ch,o,color,r,label,klik)=>{const m=new Ikon([o.lat,o.lon],{radius:r,img:sprite(ch,color)}).bindTooltip(esc(label)).addTo(net);if(klik)m.on('click',klik);titik.push([o.lat,o.lon])};
+ (mode==='semua'?D.tiang:[]).filter(has).forEach(t=>dot('🟡',t,'#7a8791',5,t.nama));
+ (mode==='odc'?[]:odpF()).filter(has).forEach(o=>{const c=D.odc.find(c=>key(c.nama)===key(o.odc));if(c&&has(c))L.polyline([[c.lat,c.lon],[o.lat,o.lon]],{color:'#0b6e99',weight:1,dashArray:'4'}).addTo(net);
+  const sus=anggota(o).some(p=>status(p.status)==='Isolir');dot('🔺',o,sisa(o)<=0?'#c62828':sus?'#ef8a00':'#2e7d32',8,o.nama,()=>showOdp(o))});
+ (mode==='odp'?[]:D.odc).filter(has).forEach(o=>dot('🔸',o,'#1565c0',10,o.nama));
+ (mode==='semua'?plgF():[]).filter(has).forEach(p=>dot('🏚️',p,{Aktif:'#2e7d32',Isolir:'#ef8a00',Berhenti:'#c62828','ready-to-dismantle':'#8e24aa'}[status(p.status)]||'#777',6,p.id,()=>showPlg(p)));
+ return titik;
+}
+const tabel=rows=>'<table>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table>';
+const hitung=(a,f)=>Object.entries(a.reduce((m,x)=>{const k=f(x)||'(kosong)';m[k]=(m[k]||0)+1;return m},{})).sort((a,b)=>b[1]-a[1]);
+let F=null,hal=0;
+const lolos=o=>!F||(F.t==='full'?sisa(o)<=0:F.t==='avail'?sisa(o)>0:F.t==='st'?(o.st||'(kosong)')===F.v:F.t==='odc'?!F.v||key(o.odc)===F.v:true);
+const odpF=()=>D.odp.filter(lolos);
+const plgF=()=>{if(!F)return D.plg;const s=new Set(odpF().map(o=>key(o.nama)));return D.plg.filter(p=>s.has(key(p.odp)))};
+function saring(f){F=f&&F&&F.t===f.t&&F.v===f.v?null:f;hal=0;pick.clearLayers();$('#hasil').textContent='';semua(true)}
+function kartu(){
+ const full=D.odp.filter(o=>sisa(o)<=0).length,odc=[...new Set(D.odp.map(o=>key(o.odc)).filter(Boolean))].sort();
+ const K=[['Total ODC',odc.length,{t:'odc',v:''}],['Total ODP',D.odp.length,{t:'semua'}],['ODP FULL',full,{t:'full'}],['ODP AVAILABLE',D.odp.length-full,{t:'avail'}],...hitung(D.odp,o=>o.st).map(([v,n])=>['Status: '+v,n,{t:'st',v}])];
+ $('#kartu').innerHTML=K.map(([l,n,f])=>`<button class="${F&&F.t===f.t&&(f.t==='odc'||F.v===f.v)?'on':''}">${esc(l)}<b>${n}</b></button>`).join('')+(F&&F.t==='odc'?`<select id="podc" style="width:auto"><option value="">Semua ODC</option>${odc.map(c=>`<option${F.v===c?' selected':''}>${esc(c)}</option>`).join('')}</select>`:'');
+ $('#kartu').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>saring(K[i][2]));
+ if($('#podc'))$('#podc').onchange=e=>{F={t:'odc',v:e.target.value};hal=0;semua(true)};
+}
+function daftar(){
+ const P=plgF(),n=Math.max(1,Math.ceil(P.length/8));hal=Math.min(Math.max(hal,0),n-1);
+ const H=['ID Pelanggan','Nama Pelanggan','Nomor Telepon Pelanggan','Status Pelanggan','Kode ODP','Port ODP'];
+ $('#tbl').innerHTML='<table><tr>'+H.map(h=>'<th>'+h+'</th>').join('')+'</tr>'+P.slice(hal*8,hal*8+8).map(p=>`<tr data-id="${esc(p.id)}">`+[p.id,p.nama,p.telp,p.status,p.odp,p.port].map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table>';
+ $('#tbl').querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>{showPlg(D.plg.find(p=>String(p.id)===tr.dataset.id));$('#map').scrollIntoView()});
+ $('#jml').textContent=P.length+' pelanggan';$('#hal').textContent=`Halaman ${hal+1} dari ${n}`;
+ $('#prev').disabled=hal===0;$('#next').disabled=hal>=n-1;
+}
+$('#prev').onclick=()=>{hal--;daftar()};$('#next').onclick=()=>{hal++;daftar()};$('#rst').onclick=()=>saring(null);
+$('#unduh').onclick=()=>{const ids=plgF().map(p=>key(p.id)),b=$('#unduh');if(!ids.length){alert('Tidak ada data untuk diunduh.');return}b.disabled=true;
+ google.script.run.withSuccessHandler(r=>{b.disabled=false;const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(r),'Pelanggan');XLSX.writeFile(wb,'data_pelanggan.xlsx')})
+  .withFailureHandler(e=>{b.disabled=false;alert('Gagal mengunduh: '+e.message)}).unduhPelanggan(ids)};
+function tab(t){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t))}
+function fokus(o){pick.clearLayers();L.circleMarker([o.lat,o.lon],{radius:13,color:'#d500f9',fill:false,weight:3}).addTo(pick);map.setView([o.lat,o.lon],18)}
+
+function showPlg(p){
+ tab('net');const o=D.odp.find(o=>key(o.nama)===key(p.odp)),pos=has(p)?p:o&&has(o)?o:null;
+ $('#hasil').innerHTML=`<h3>Pelanggan ${esc(p.id)}</h3>`+tabel([['Status',status(p.status)],['ODP',p.odp||'-'],['ODC',o?.odc||'-'],['Jarak lurus ke ODP',o&&has(o)&&has(p)?Math.round(jarak(o,p))+' m'+(jarak(o,p)>+$('#max').value?' (melebihi batas, cek data)':''):'-'],['Koordinat pelanggan',has(p)?p.lat+', '+p.lon:'Belum ada (peta menunjuk ODP)'],...Object.entries(p.asli||{})]);
+ if(pos){fokus(pos);if(o&&has(o)&&has(p))L.polyline([[o.lat,o.lon],[p.lat,p.lon]],{color:'#d500f9'}).addTo(pick)}
+}
+function showOdp(o){
+ tab('net');$('#hasil').innerHTML=`<h3>${esc(o.nama)}</h3><p>Sisa port ${sisa(o)} dari ${cap(o)}. Port kosong: ${esc(o.idle||'-')}</p>`+tabel(anggota(o).map(p=>[p.id,p.nama,status(p.status)]));if(has(o))fokus(o);
+}
+$('#q').onkeydown=e=>{if(e.key!=='Enter')return;const k=key(e.target.value),p=D.plg.find(p=>key(p.id)===k),o=D.odp.find(o=>key(o.nama)===k);if(p)showPlg(p);else if(o)showOdp(o);else $('#hasil').textContent='Tidak ditemukan. Cek ID atau impor data di tab Data.'};
+
+// Rute terpendek lewat tiang (Dijkstra)
+function rute(a,b){
+ const span=+$('#span').value,max=+$('#max').value;
+ const n=[a,...D.tiang.filter(t=>jarak(t,a)<=max),b],d=n.map(()=>Infinity),prev=[],sisaN=new Set(n.keys());d[0]=0;
+ while(sisaN.size){let u=-1;for(const i of sisaN)if(u<0||d[i]<d[u])u=i;sisaN.delete(u);if(d[u]===Infinity||u===n.length-1)break;
+  for(const v of sisaN){const w=jarak(n[u],n[v]);if(w<=span&&d[u]+w<d[v]){d[v]=d[u]+w;prev[v]=u}}}
+ let i=n.length-1;if(d[i]===Infinity)return null;const jalur=[];for(;i!==undefined;i=prev[i])jalur.push([n[i].lat,n[i].lon]);
+ return{m:d[n.length-1],jalur};
+}
+function cek(){
+ const t=teksKoord($('#fk').value);if(!has(t)){$('#kand').textContent='Format koordinat: -6.200000, 106.816000';return}
+ const max=+$('#max').value;fokus(t);
+ const k=D.odp.filter(has).map(o=>({o,lurus:jarak(t,o)})).filter(x=>x.lurus<=max).map(x=>{
+  const r=rute(t,x.o),port=sisa(x.o);
+  const ket=port<=0?'Port penuh':!r?(D.tiang.length?'Jalur tiang tidak tersambung, survei':'Kandidat jarak lurus, data tiang belum ada'):r.m>max?'Rute tiang melebihi batas':'Kandidat, perlu survei';
+  return{...x,r,port,ket,skor:ket.startsWith('Kandidat')?0:port>0?1:2}}).sort((a,b)=>a.skor-b.skor||(a.r?.m??a.lurus)-(b.r?.m??b.lurus)).slice(0,5);
+ $('#kand').innerHTML=k.length?k.map((x,i)=>`<div class="card" data-i="${i}"><b>${esc(x.o.nama)}</b><br>${esc(x.ket)}<br><span class="m">Garis lurus ${x.lurus.toFixed(0)} m, rute tiang ${x.r?x.r.m.toFixed(0)+' m':'-'}, sisa port ${x.port}</span></div>`).join(''):`<p>Tidak ada ODP dalam ${max} m. Belum bisa dipasang tanpa perluasan jaringan.</p>`;
+ const lihat=i=>{const x=k[i];fokus(t);L.polyline(x.r?x.r.jalur:[[t.lat,t.lon],[x.o.lat,x.o.lon]],{color:'#d500f9',weight:4,dashArray:x.r?null:'6'}).addTo(pick);map.fitBounds([[t.lat,t.lon],[x.o.lat,x.o.lon]],{padding:[60,60],maxZoom:18});$('#fo').value=x.port>0?x.o.nama:''};
+ $('#fo').innerHTML='<option value="">Pilih ODP</option>'+k.filter(x=>x.port>0).map(x=>`<option>${esc(x.o.nama)}</option>`).join('');
+ document.querySelectorAll('.card').forEach(c=>c.onclick=()=>lihat(+c.dataset.i));if(k.length)lihat(0);
+}
+$('#cek').onclick=cek;
+map.on('click',e=>{if($('#daftar').classList.contains('on')){$('#fk').value=e.latlng.lat.toFixed(6)+', '+e.latlng.lng.toFixed(6);cek()}});
+$('#simpan').onclick=()=>{const c=teksKoord($('#fk').value),nama=$('#fn').value.trim();if(!nama||!has(c)){alert('Isi nama dan koordinat.');return}
+ const p={tanggal:new Date().toLocaleDateString('sv'),nama,hp:$('#fh').value,paket:$('#fp').value,sales:$('#fs').value,odp:$('#fo').value,...c},b=$('#simpan');b.disabled=true;
+ google.script.run.withSuccessHandler(()=>{b.disabled=false;D.pros.push(p);ringkas();['#fn','#fh'].forEach(s=>$(s).value='')})
+  .withFailureHandler(e=>{b.disabled=false;alert('Gagal menyimpan (perlu akses edit): '+e.message)}).simpanProspek(p)};
+function ringkas(){
+ const P=plgF(),semua=[...P,...(F?[]:D.pros)],bln=x=>{const s=String(x.tanggal||''),a=s.match(/^(\d{4})-(\d\d)/),b=s.match(/^\d{1,2}[\/-](\d{1,2})[\/-](\d{4})/);return a?a[1]+'-'+a[2]:b?b[2]+'-'+b[1].padStart(2,'0'):''};
+ $('#sOut').innerHTML=`<h3>Prospek terdaftar: ${D.pros.length}</h3><h3>Per bulan</h3>${tabel(hitung(semua,bln).sort().reverse())}<h3>Per sales</h3>${tabel(hitung(semua,x=>x.sales))}<h3>Per paket</h3>${tabel(hitung(semua,x=>x.paket))}<p class="m">"(kosong)" berarti data sumber tidak punya kolom tersebut.</p>`;
+ const ada=new Set(D.odp.map(o=>key(o.nama))),yatim=P.filter(p=>!ada.has(key(p.odp)));
+ const masalah=odpF().map(o=>[o.nama,anggota(o).filter(p=>status(p.status)==='Isolir').length,sisa(o)]).filter(r=>r[1]||r[2]<=0).sort((a,b)=>b[1]-a[1]);
+ $('#kOut').innerHTML=`<h3>Status ${P.length} pelanggan</h3>${tabel(hitung(P,p=>status(p.status)))}<h3>ODP perlu perhatian (nama, Isolir, sisa port)</h3>${tabel(masalah)}<h3>ODP pelanggan tidak cocok: ${yatim.length}</h3>${tabel(yatim.slice(0,50).map(p=>[p.id,p.odp||'(kosong)']))}`;
+ $('#pros').innerHTML=tabel(D.pros.slice(-10).reverse().map(p=>[p.tanggal,p.nama,p.odp||'belum ada ODP']));
+ $('#info').textContent=`Termuat: ${D.odc.length} ODC, ${D.odp.length} ODP, ${D.tiang.length} tiang, ${D.plg.length} pelanggan.`;
+}
+function semua(zoom){idx=null;const t=gambar();ringkas();kartu();daftar();if(zoom&&t.length)map.fitBounds(t,{maxZoom:17})}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+['#max','#span','#cap'].forEach(s=>$(s).onchange=()=>semua());
+window.onerror=m=>{$('#jml').textContent=$('#hasil').textContent='Error: '+m};
+function muat(){F=null;hal=0;$('#jml').textContent=$('#hasil').textContent='Memuat data...';
+ google.script.run.withSuccessHandler(r=>{D=kosong();D.pros=r.pros;
+  impor(r.plg,'plg');impor(r.aset,'odp');impor(r.tiang,'tiang');impor(r.odc,'odc');
+  for(const o of D.odp)if(o.odc&&!D.odc.some(c=>key(c.nama)===key(o.odc)))D.odc.push({nama:o.odc});
+  pick.clearLayers();$('#hasil').textContent='';semua(true)})
+ .withFailureHandler(e=>$('#jml').textContent=$('#hasil').textContent='Gagal memuat: '+e.message).ambilData()}
+$('#muat').onclick=muat;semua();muat();
+</script></body></html>
