@@ -27,13 +27,38 @@ const KOLOM = {
   pros: ['tanggal','nama','hp','paket','sales','odp','lat','lon']
 };
 
-// Nama file HTML di editor Apps Script (tanpa ekstensi .html)
 const NAMA_HTML = 'monitoring_asset';
 
-function doGet() {
+function doGet(e) {
+  // Jika dipanggil dari GitHub dengan ?action=ambilData, kembalikan JSON
+  if (e && e.parameter && e.parameter.action === 'ambilData') {
+    return jsonOut_(ambilData());
+  }
   return HtmlService.createHtmlOutputFromFile(NAMA_HTML)
     .setTitle('Dashboard FTTH')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+// Endpoint POST untuk simpanProspek & unduhPelanggan dari GitHub
+function doPost(e) {
+  try {
+    const req = JSON.parse(e.postData.contents || '{}');
+    if (req.action === 'simpanProspek') {
+      simpanProspek(req.data);
+      return jsonOut_({ ok: true });
+    }
+    if (req.action === 'unduhPelanggan') {
+      return jsonOut_({ ok: true, rows: unduhPelanggan(req.ids || []) });
+    }
+    throw new Error('Action tidak dikenal');
+  } catch (err) {
+    return jsonOut_({ ok: false, error: err.message });
+  }
+}
+
+function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
 }
 
 function baca_(k) {
@@ -86,8 +111,6 @@ function simpanProspek(p) {
   }));
 }
 
-// Pelanggan dengan status ini tidak dihitung memakai port.
-// Kosongkan ( [] ) kalau semua baris pelanggan harus dihitung.
 const STATUS_BEBAS = ['dismantled'];
 
 function hitungPort() {
@@ -175,7 +198,6 @@ function hitungPort() {
   ss.toast('Melebihi kapasitas: ' + lebih + ' ODP. Nomor port perlu dicek: ' + cek + ' ODP.', 'Hitung port selesai', 15);
 }
 
-// Jalankan sekali kalau ingin hitungan diperbarui otomatis tiap jam
 function pasangPemicu() {
   ScriptApp.getProjectTriggers()
     .filter(t => t.getHandlerFunction() === 'hitungPort')
@@ -183,7 +205,6 @@ function pasangPemicu() {
   ScriptApp.newTrigger('hitungPort').timeBased().everyHours(1).create();
 }
 
-// Semua kolom tab Pelanggan, hanya untuk ID yang lolos filter
 function unduhPelanggan(ids) {
   const sh = tab_(TAB.plg);
   if (!sh) throw new Error('Tab "' + TAB.plg + '" tidak ditemukan.');
@@ -195,7 +216,6 @@ function unduhPelanggan(ids) {
   return [head].concat(data.filter(r => pilih.has(String(r[i] ?? '').trim().toUpperCase())));
 }
 
-// Cari tab tanpa membedakan huruf besar, spasi, dan tanda baca
 function tab_(nama) {
   const norm = v => String(v ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -207,7 +227,6 @@ function daftarTab_() {
   return SpreadsheetApp.getActiveSpreadsheet().getSheets().map(s => '"' + s.getName() + '"').join(', ');
 }
 
-// Diagnosa: hanya nama tab, jumlah baris, dan judul kolom (tanpa data pelanggan)
 function cekData() {
   SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(s => {
     const judul = s.getLastColumn() ? s.getRange(1, 1, 1, s.getLastColumn()).getDisplayValues()[0].join(' | ') : '';
