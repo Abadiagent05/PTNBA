@@ -7,9 +7,10 @@
 <style>
 :root{color-scheme:light dark;--bg:#eef2f4;--p:#fff;--t:#13232e;--m:#5b6d79;--l:#d3dde3;--a:#0b6e99}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1a21;--p:#17252e;--t:#e6eef2;--m:#94a8b4;--l:#2b3d49;--a:#4cb7e0}}
-*{box-sizing:border-box}html,body{height:100%;margin:0}
-body{font:14px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--t);display:grid;grid-template-columns:400px 1fr}
-aside{overflow:auto;padding:12px;background:var(--p);border-right:1px solid var(--l)}#map{height:100%}
+*{box-sizing:border-box}html,body{height:auto;margin:0}
+body{font:14px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--t);display:grid;grid-template-columns:clamp(460px,38vw,580px) minmax(0,1fr);grid-template-rows:auto 70vh auto}
+aside{overflow:auto;padding:12px;background:var(--p);border-right:1px solid var(--l);min-width:0}
+#map{height:100%;width:100%;min-width:0}
 h1{font-size:18px;margin:0 0 8px}h3{font-size:14px;margin:14px 0 6px}
 nav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:2px solid var(--l);padding-bottom:6px}
 button,input,select{font:inherit;padding:6px 8px;border:1px solid var(--l);border-radius:4px;background:var(--p);color:var(--t)}
@@ -18,14 +19,12 @@ input,select{width:100%;margin:3px 0}
 table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--l);padding:4px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 .m{color:var(--m);font-size:12px}section{display:none}section.on{display:block}
 .card{border:1px solid var(--l);border-left:5px solid var(--a);padding:8px;margin:6px 0;cursor:pointer}
-@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:55% 45%}}
-html,body{height:auto}body{grid-template-columns:400px 1fr;grid-template-rows:auto 70vh auto}
-#kartu,#bawah{grid-column:1/-1;padding:10px;min-width:0}#kartu{display:flex;flex-wrap:wrap;gap:8px}
+#kartu,#bawah{grid-column:1/-1;padding:10px;min-width:0}#kartu{display:flex;flex-wrap:wrap;gap:8px;flex:1}
 #kartu button{min-width:130px;text-align:left}#kartu b{display:block;font-size:22px}
 #bawah{overflow-x:auto;background:var(--p)}#bawah button{margin:4px 4px 4px 0}#tbl tr[data-id]{cursor:pointer}
-@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:auto 60vh 60vh auto}}
-#atas{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;min-width:0}#kartu{flex:1}
+#atas{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;min-width:0;width:100%}
 #logo{padding:10px;text-align:center;font-weight:700;font-size:12px;width:150px}#logo img{max-width:100%;max-height:80px}
+@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:auto 60vh 60vh auto}}
 </style></head><body>
 <div id="atas"><div id="logo"><img src="https://drive.google.com/thumbnail?id=1f2aI4FAnHO-BBSkBNM8QlHZnNMd4Owi9&amp;sz=w400" alt="Logo" referrerpolicy="no-referrer" onerror="this.style.display='none'"><div>PT. NURIZ BERKAH ABADI</div></div><div id="kartu"></div></div>
 <aside>
@@ -244,7 +243,7 @@ function cek(){
  const k=D.odp.filter(has).map(o=>({o,lurus:jarak(t,o)})).filter(x=>x.lurus<=max).map(x=>{
   const r=rute(t,x.o),port=sisa(x.o);
   const ket=port<=0?'Port penuh':!r?(D.tiang.length?'Jalur tiang tidak tersambung, survei':'Kandidat jarak lurus, data tiang belum ada'):r.m>max?'Rute tiang melebihi batas':'Kandidat, perlu survei';
-  return{...x,r,port,ket,skor:ket.startsWith('Kandidat')?0:port>0?1:2}}).sort((a,b)=>a.skor-b.skor||(a.r?.m??a.lurus)-(b.r?.m??b.lurus)).slice(0,5);
+  return{...x,r,port,ket,skor:ket.startsWith('Kandidat')?0:port>0?1:2}}).sort((a,b)=>a.skor-b.skor||(a.r?.m??a.lurus)-(b.r?.m??a.lurus)).slice(0,5);
  $('#kand').innerHTML=k.length?k.map((x,i)=>`<div class="card" data-i="${i}"><b>${esc(x.o.nama)}</b><br>${esc(x.ket)}<br><span class="m">Garis lurus ${x.lurus.toFixed(0)} m, rute tiang ${x.r?x.r.m.toFixed(0)+' m':'-'}, sisa port ${x.port}</span></div>`).join(''):`<p>Tidak ada ODP dalam ${max} m. Belum bisa dipasang tanpa perluasan jaringan.</p>`;
  const lihat=i=>{const x=k[i];fokus(t);L.polyline(x.r?x.r.jalur:[[t.lat,t.lon],[x.o.lat,x.o.lon]],{color:'#d500f9',weight:4,dashArray:x.r?null:'6'}).addTo(pick);map.fitBounds([[t.lat,t.lon],[x.o.lat,x.o.lon]],{padding:[60,60],maxZoom:18});$('#fo').value=x.port>0?x.o.nama:''};
  $('#fo').innerHTML='<option value="">Pilih ODP</option>'+k.filter(x=>x.port>0).map(x=>`<option>${esc(x.o.nama)}</option>`).join('');
@@ -272,7 +271,8 @@ function ringkas(){
  $('#pros').innerHTML=tabel(D.pros.slice(-10).reverse().map(p=>[p.tanggal,p.nama,p.odp||'belum ada ODP']));
  $('#info').textContent=`Termuat: ${D.odc.length} ODC, ${D.odp.length} ODP, ${D.tiang.length} tiang, ${D.plg.length} pelanggan.`;
 }
-function semua(zoom){idx=null;const t=gambar();ringkas();kartu();daftar();if(zoom&&t.length)map.fitBounds(t,{maxZoom:17})}
+function semua(zoom){idx=null;const t=gambar();ringkas();kartu();daftar();if(zoom&&t.length)map.fitBounds(t,{maxZoom:17});setTimeout(()=>map.invalidateSize(),80)}
+window.addEventListener('resize',()=>map.invalidateSize());
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 ['#max','#span','#cap'].forEach(s=>$(s).onchange=()=>semua());
 window.onerror=m=>{$('#jml').textContent=$('#hasil').textContent='Error: '+m};
