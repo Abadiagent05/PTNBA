@@ -168,31 +168,37 @@ const Ikon=L.CircleMarker.extend({_updatePath(){const r=this._renderer;if(!r._dr
 let mode='semua';
 const pilih=L.control({position:'topright'});
 pilih.onAdd=()=>{const e=document.createElement('select');e.style.width='auto';
- e.innerHTML='<option value="semua">Tampilkan semua</option><option value="pole">Hanya pole</option><option value="plg">Hanya pelanggan</option><option value="odc">Hanya ODC</option><option value="odp">Hanya ODP</option>';
+ e.innerHTML='<option value="semua">Tampilkan semua</option><option value="pole">Hanya pole</option><option value="plg">Hanya pelanggan</option><option value="odc">Hanya ODC</option><option value="odp">Hanya ODP</option><option value="odp_full">ODP FULL</option><option value="odp_avail">ODP AVAILABLE</option><option value="odp_issue">ODP Isolir/Berhenti/Dismantle</option>';
  e.onchange=()=>{mode=e.value;pick.clearLayers();semua(true);
   if(mode==='odc'&&!D.odc.some(has))alert('Belum ada koordinat ODC. Tambahkan tab ODC berkolom nama, latitude, longitude.');
   if(mode==='pole'&&!D.tiang.some(has))alert('Belum ada koordinat Pole / tiang.');
   if(mode==='plg'&&!D.plg.some(has))alert('Belum ada koordinat pelanggan.');
  };
  L.DomEvent.disableClickPropagation(e);return e};
-pilih.addTo(map);
 
-function warnaPole(t){
- const s=String(t.nama||t.asli?.labelpole||t.asli?.pole||t.asli?.namatiang||'').toUpperCase();
- if(/\bTL\b|TIANG\s*LISTRIK|PLN/.test(s))return '#f97316';
- if(/\b9\b|P9|POLE\s*9|TIANG\s*9/.test(s))return '#2563eb';
- if(/\b7\b|P7|POLE\s*7|TIANG\s*7/.test(s))return '#1f2937';
- if(/\b6\b|P6|POLE\s*6|TIANG\s*6/.test(s))return '#eab308';
- return '#7a8791';
+function odpBermasalah(o){
+ return anggota(o).some(p=>['Isolir','Berhenti','ready-to-dismantle'].includes(status(p.status)));
+}
+function warnaOdp(o){
+ if(odpBermasalah(o))return '#f97316';
+ if(sisa(o)<=0)return '#dc2626';
+ return '#16a34a';
 }
 
 function gambar(){
  net.clearLayers();const titik=[];
  const dot=(ch,o,color,r,label,klik)=>{const m=new Ikon([o.lat,o.lon],{radius:r,img:sprite(ch,color)}).bindTooltip(esc(label)).addTo(net);if(klik)m.on('click',klik);titik.push([o.lat,o.lon])};
- (mode==='semua'||mode==='pole'?D.tiang:[]).filter(has).forEach(t=>dot('🔘',t,warnaPole(t),10,t.nama));
- (mode==='semua'||mode==='odp'?odpF():[]).filter(has).forEach(o=>{
+ (mode==='semua'||mode==='pole'?D.tiang:[]).filter(has).forEach(t=>dot('🔘',t,warnaPole(t),5,t.nama));
+ const tampilOdp=mode==='semua'||mode==='odp'||mode==='odp_full'||mode==='odp_avail'||mode==='odp_issue';
+ const listOdp=odpF().filter(o=>{
+  if(mode==='odp_full')return sisa(o)<=0;
+  if(mode==='odp_avail')return sisa(o)>0&&!odpBermasalah(o);
+  if(mode==='odp_issue')return odpBermasalah(o);
+  return true;
+ });
+ (tampilOdp?listOdp:[]).filter(has).forEach(o=>{
   if(mode==='semua'){const c=D.odc.find(c=>key(c.nama)===key(o.odc));if(c&&has(c))L.polyline([[c.lat,c.lon],[o.lat,o.lon]],{color:'#0b6e99',weight:1,dashArray:'4'}).addTo(net)}
-  dot('🔺',o,'#2563eb',10,o.nama,()=>showOdp(o));
+  dot('🔺',o,warnaOdp(o),8,o.nama,()=>showOdp(o));
  });
  (mode==='semua'||mode==='odc'?D.odc:[]).filter(has).forEach(o=>dot('🔺',o,'#dc2626',10,o.nama));
  (mode==='semua'||mode==='plg'?plgF():[]).filter(has).forEach(p=>dot('🏚️',p,{Aktif:'#2e7d32',Isolir:'#ef8a00',Berhenti:'#c62828','ready-to-dismantle':'#8e24aa'}[status(p.status)]||'#777',6,p.id,()=>showPlg(p)));
