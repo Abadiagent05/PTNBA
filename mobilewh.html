@@ -25,7 +25,7 @@
     .row-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
     .field{margin-bottom:10px}.field:last-child{margin-bottom:0}
     label{display:block;font-size:11.5px;font-weight:700;color:#374151;margin-bottom:4px}
-    input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;font-size:14.5px;background:#f9fafb;color:var(--ink)}
+    input,select,textSTASIUN{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;font-size:14.5px;background:#f9fafb;color:var(--ink)}
     input[readonly]{background:#eef2f7;color:#475569;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px}
 
     /* Item Card Multi-Category */
@@ -112,7 +112,7 @@
         </div>
         <div class="row-2">
           <div class="field"><label for="regionalInput">REGIONAL</label><select id="regionalInput" required></select></div>
-          <div class="field"><label for="areaInput">AREA</label><select id="areaInput" required></select></div>
+          <div class="field"><label for="STASIUNInput">STASIUN</label><select id="STASIUNInput" required></select></div>
         </div>
         <div class="row-2">
           <div class="field"><label for="WAREHOUSE">WAREHOUSE</label><input type="text" id="WAREHOUSE" /></div>
@@ -140,7 +140,7 @@
           <div class="field"><label for="receiverInput">RECEIVER</label><input type="text" id="receiverInput" /></div>
           <div class="field"><label for="tujuanInput">TUJUAN</label><input type="text" id="tujuanInput" /></div>
         </div>
-        <div class="field"><label for="REMARK">REMARK</label><textarea id="REMARK" rows="2"></textarea></div>
+        <div class="field"><label for="REMARK">REMARK</label><textSTASIUN id="REMARK" rows="2"></textSTASIUN></div>
       </section>
 
       <div class="dock">
@@ -168,9 +168,9 @@
   <script src="./config.js"></script>
   <script>
     const REGION = ['JABODETABEK', 'BANTEN', 'JAWA BARAT', 'JAWA TENGAH', 'JAWA TIMUR'];
-    const AREA = ['BEKASI TIMUR', 'CAKUNG', 'KRANJI', 'TAMBUN'];
+    const STASIUN = ['BEKASI TIMUR', 'CAKUNG', 'KRANJI', 'TAMBUN'];
     const MASTER = {
-      TYPE: ['INBOUND', 'OUTBOUND'], REGIONAL: REGION, AREA: AREA,
+      TYPE: ['INBOUND', 'OUTBOUND'], REGIONAL: REGION, STASIUN: STASIUN,
       PROJECT: ['FTTH', 'FWA', 'BACKBONE', 'INTERKONKSI', 'BOQ', 'Internal Stock'],
       CATEGORY: ['FIBER OPTIC', 'POLE', 'ONT', 'OTB', 'ODC', 'ODP', 'Stainless Belt', 'PRECON', 'Patchcord', 'CLAMP', 'X-FRAME', 'CLOSURE', 'HDPE'],
       UNIT: ['PCS', 'M', 'ROLL', 'SET', 'BOX', 'UNIT'],
@@ -338,7 +338,7 @@
       fillSelect($('typeInput'), MASTER.TYPE);
       fillSelect($('statusInput'), MASTER.STATUS);
       fillSelect($('regionalInput'), MASTER.REGIONAL);
-      fillSelect($('areaInput'), MASTER.AREA);
+      fillSelect($('STASIUNInput'), MASTER.STASIUN);
       fillSelect($('projectInput'), MASTER.PROJECT);
       $('idInput').value = generateTrxId();
       ['WAREHOUSE','PARTNER','poNumberInput','doNumberInput','receiverInput','tujuanInput','REMARK'].forEach(id => $(id).value = '');
@@ -408,7 +408,7 @@
       $('trxForm').addEventListener('submit', async e => {
         e.preventDefault();
 
-        const headerReq = ['DATE', 'typeInput', 'statusInput', 'regionalInput', 'areaInput', 'projectInput'];
+        const headerReq = ['DATE', 'typeInput', 'statusInput', 'regionalInput', 'STASIUNInput', 'projectInput'];
         if (headerReq.some(id => !$(id).value)) {
           return showToast('Lengkapi Identitas & Lokasi terlebih dahulu.', false);
         }
@@ -453,7 +453,7 @@
               DATE: $('DATE').value,
               TYPE: $('typeInput').value,
               REGIONAL: $('regionalInput').value,
-              AREA: $('areaInput').value,
+              STASIUN: $('STASIUNInput').value,
               WAREHOUSE: $('WAREHOUSE').value,
               PARTNER: $('PARTNER').value,
               PROJECT: $('projectInput').value,
