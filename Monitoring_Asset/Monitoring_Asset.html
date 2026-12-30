@@ -35,7 +35,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--l)
 <h3>Cari pelanggan atau ODP</h3>
 <input id="q" placeholder="ID pelanggan / nama ODP, lalu Enter">
 <div id="hasil"></div><div id="ring"></div>
-<p class="m">🔘 Pole: kuning = 6, hitam = 7, biru = 9, oranye = TL.<br>🏚️ Pelanggan: hijau = aktif, oranye = Isolir, ungu = ready-to-dismantle, merah = berhenti.<br>🔺 ODC: merah. 🔺 ODP: biru.</p>
+<p class="m">🔘 Pole: kuning = 6, hitam = 7, biru = 9, oranye = TL.<br>🏚️ Pelanggan: hijau = aktif, oranye = Isolir, ungu = ready-to-dismantle, merah = berhenti.<br>🔺 ODC: merah.<br>🔺 ODP: hijau = available, merah = full, oranye = ada Isolir/Berhenti/ready-to-dismantle.</p>
 </section>
 
 <section id="sales"><div id="sOut"></div></section>
@@ -175,14 +175,23 @@ pilih.onAdd=()=>{const e=document.createElement('select');e.style.width='auto';
   if(mode==='plg'&&!D.plg.some(has))alert('Belum ada koordinat pelanggan.');
  };
  L.DomEvent.disableClickPropagation(e);return e};
+pilih.addTo(map);
 
+function warnaPole(t){
+ const s=String(t.nama||t.asli?.labelpole||t.asli?.pole||t.asli?.namatiang||'').toUpperCase();
+ if(/\bTL\b|TIANG\s*LISTRIK|PLN/.test(s))return '#f97316';
+ if(/\b9\b|P9|POLE\s*9|TIANG\s*9/.test(s))return '#2563eb';
+ if(/\b7\b|P7|POLE\s*7|TIANG\s*7/.test(s))return '#1f2937';
+ if(/\b6\b|P6|POLE\s*6|TIANG\s*6/.test(s))return '#eab308';
+ return '#7a8791';
+}
 function odpBermasalah(o){
-  return anggota(o).some(p=>['Isolir','Berhenti','ready-to-dismantle'].includes(status(p.status)));
+ return anggota(o).some(p=>['Isolir','Berhenti','ready-to-dismantle'].includes(status(p.status)));
 }
 function warnaOdp(o){
-  if(odpBermasalah(o))return '#f97316';
-  if(sisa(o)<=0)return '#dc2626';
-  return '#16a34a';
+ if(odpBermasalah(o))return '#f97316';
+ if(sisa(o)<=0)return '#dc2626';
+ return '#16a34a';
 }
 
 function gambar(){
@@ -266,7 +275,7 @@ function cek(){
  const k=D.odp.filter(has).map(o=>({o,lurus:jarak(t,o)})).filter(x=>x.lurus<=max).map(x=>{
   const r=rute(t,x.o),port=sisa(x.o);
   const ket=port<=0?'Port penuh':!r?(D.tiang.length?'Jalur tiang tidak tersambung, survei':'Kandidat jarak lurus, data tiang belum ada'):r.m>max?'Rute tiang melebihi batas':'Kandidat, perlu survei';
-  return{...x,r,port,ket,skor:ket.startsWith('Kandidat')?0:port>0?1:2}}).sort((a,b)=>a.skor-b.skor||(a.r?.m??a.lurus)-(b.r?.m??b.lurus)).slice(0,5);
+  return{...x,r,port,ket,skor:ket.startsWith('Kandidat')?0:port>0?1:2}}).sort((a,b)=>a.skor-b.skor||(a.r?.m??a.lurus)-(b.r?.m??a.lurus)).slice(0,5);
  $('#kand').innerHTML=k.length?k.map((x,i)=>`<div class="card" data-i="${i}"><b>${esc(x.o.nama)}</b><br>${esc(x.ket)}<br><span class="m">Garis lurus ${x.lurus.toFixed(0)} m, rute tiang ${x.r?x.r.m.toFixed(0)+' m':'-'}, sisa port ${x.port}</span></div>`).join(''):`<p>Tidak ada ODP dalam ${max} m. Belum bisa dipasang tanpa perluasan jaringan.</p>`;
  const lihat=i=>{const x=k[i];fokus(t);L.polyline(x.r?x.r.jalur:[[t.lat,t.lon],[x.o.lat,x.o.lon]],{color:'#d500f9',weight:4,dashArray:x.r?null:'6'}).addTo(pick);map.fitBounds([[t.lat,t.lon],[x.o.lat,x.o.lon]],{padding:[60,60],maxZoom:18});$('#fo').value=x.port>0?x.o.nama:''};
  $('#fo').innerHTML='<option value="">Pilih ODP</option>'+k.filter(x=>x.port>0).map(x=>`<option>${esc(x.o.nama)}</option>`).join('');
