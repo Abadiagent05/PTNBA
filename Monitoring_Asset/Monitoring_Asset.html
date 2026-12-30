@@ -269,20 +269,22 @@ function showPlg(p){
 function showOdp(o){
  tab('net');
  const ang=anggota(o);
- $('#hasil').innerHTML=`<h3>${esc(o.nama)}</h3><p>Sisa port ${sisa(o)} dari ${cap(o)}. Port kosong: ${esc(o.idle||'-')}</p>`+tabel(ang.map(p=>[p.id,p.nama,status(p.status)]));
+ const berKoord=ang.filter(has);
+ $('#hasil').innerHTML=`<h3>${esc(o.nama)}</h3><p>Sisa port ${sisa(o)} dari ${cap(o)}. Port kosong: ${esc(o.idle||'-')}. Koordinat pelanggan: ${berKoord.length}/${ang.length}</p>`+tabel(ang.map(p=>[p.id,p.nama,status(p.status)]));
  if(!has(o))return;
  fokus(o);
  const pts=[[o.lat,o.lon]];
- ang.filter(has).forEach(p=>{
+ berKoord.forEach(p=>{
   const warna=warnaStatus[status(p.status)]||'#d500f9';
-  L.polyline([[o.lat,o.lon],[p.lat,p.lon]],{color:warna,weight:2.5,dashArray:'5'}).addTo(pick);
-  L.circleMarker([p.lat,p.lon],{radius:7,color:warna,fillColor:'#fff',fillOpacity:0.9,weight:2.5})
-   .bindTooltip(esc(p.id+' - '+p.nama))
+  L.polyline([[o.lat,o.lon],[p.lat,p.lon]],{color:warna,weight:3.5,opacity:0.9,dashArray:'5'}).addTo(pick);
+  L.circleMarker([p.lat,p.lon],{radius:7,color:warna,fillColor:'#fff',fillOpacity:0.95,weight:2.5})
+   .bindTooltip(esc((p.id||'')+' - '+(p.nama||'')))
    .addTo(pick);
   pts.push([p.lat,p.lon]);
  });
  if(pts.length>1)map.fitBounds(pts,{padding:[50,50],maxZoom:18});
 }
+
 $('#q').onkeydown=e=>{if(e.key!=='Enter')return;const k=key(e.target.value),p=D.plg.find(p=>key(p.id)===k),o=D.odp.find(o=>key(o.nama)===k);if(p)showPlg(p);else if(o)showOdp(o);else $('#hasil').textContent='Tidak ditemukan. Cek ID atau impor data di tab Data.'};
 
 function rute(a,b){
