@@ -24,6 +24,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--l)
 #bawah{overflow-x:auto;background:var(--p)}#bawah button{margin:4px 4px 4px 0}#tbl tr[data-id]{cursor:pointer}
 #atas{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;min-width:0;width:100%}
 #logo{padding:10px;text-align:center;font-weight:700;font-size:12px;width:150px}#logo img{max-width:100%;max-height:80px}
+.gmaps-btn{display:inline-block;padding:6px 10px;border:1px solid var(--a);border-radius:4px;color:var(--a);text-decoration:none;font-weight:600}
 @media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:auto 60vh 60vh auto}}
 </style></head><body>
 <div id="atas"><div id="logo"><img src="https://drive.google.com/thumbnail?id=1f2aI4FAnHO-BBSkBNM8QlHZnNMd4Owi9&amp;sz=w400" alt="Logo" referrerpolicy="no-referrer" onerror="this.style.display='none'"><div>PT. NURIZ BERKAH ABADI</div></div><div id="kartu"></div></div>
@@ -33,9 +34,9 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--l)
 
 <section id="net" class="on">
 <h3>Cari pelanggan atau ODP</h3>
-<input id="q" placeholder="ID pelanggan / nama ODP, lalu Enter">
+<input id="q" placeholder="ID pelanggan / nama ODP / ODC / Pole / JC, lalu Enter">
 <div id="hasil"></div><div id="ring"></div>
-<p class="m">🔘 Pole: kuning = 6, hitam = 7, biru = 9, oranye = TL.<br>🏚️ Pelanggan: hijau = aktif, oranye = Isolir, ungu = ready-to-dismantle, merah = berhenti.<br>🔺 ODC: merah.<br>🔺 ODP: hijau = available, merah = full, oranye = ada Isolir/Berhenti/ready-to-dismantle.</p>
+<p class="m">🔘 Pole: kuning = 6, hitam = 7, biru = 9, oranye = TL.<br>🏚️ Pelanggan: hijau = aktif, oranye = Isolir, ungu = ready-to-dismantle, merah = berhenti.<br>🔺 ODC: merah. 🟣 JC: ungu.<br>🔺 ODP: hijau = available, merah = full, oranye = ada Isolir/Berhenti/ready-to-dismantle.</p>
 </section>
 
 <section id="sales"><div id="sOut"></div></section>
@@ -73,8 +74,9 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--l)
 const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwiYpVkZEQ9XA7tYzDKVAcgOnAzQ9Bm6S5B_IYNUoPSaeWtORytYHmboqUV8Lt5m7D-Ow/exec';
 
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const kosong=()=>({odc:[],odp:[],tiang:[],plg:[],pros:[]});
+const kosong=()=>({odc:[],odp:[],tiang:[],jc:[],plg:[],pros:[]});
 let D=kosong();
+
 const map=L.map('map',{preferCanvas:true,maxZoom:22,minZoom:5}).setView([-6.2,106.82],12);
 const E='https://server.arcgisonline.com/ArcGIS/rest/services/';
 const esriTile=n=>L.tileLayer(E+n+'/MapServer/tile/{z}/{y}/{x}',{maxZoom:22,maxNativeZoom:18,attribution:'Tiles © Esri'});
@@ -90,7 +92,6 @@ L.control.layers({
   'OpenStreetMap':osm
 }).addTo(map);
 const net=L.layerGroup().addTo(map),pick=L.layerGroup().addTo(map);
-
 
 // Jembatan otomatis: pakai google.script.run jika di Apps Script, atau fetch ke Web App jika di GitHub
 const isGAS = () => typeof google !== 'undefined' && google.script && google.script.run;
@@ -143,10 +144,16 @@ async function panggilServer(method, payload) {
 const key=s=>String(s??'').replace(/\u00a0/g,' ').trim().toUpperCase().replace(/\s+/g,' ');
 const status=s=>{s=String(s??'').toLowerCase();return /isolir/.test(s)?'Isolir':/ready.to.dismantle|dismantling/.test(s)?'ready-to-dismantle':/non.?aktif|tidak aktif|inactive|term|berhenti|cabut|dismantle/.test(s)?'Berhenti':/aktif|active/.test(s)?'Aktif':'Tidak diketahui'};
 const warnaStatus={Aktif:'#2e7d32',Isolir:'#ef8a00',Berhenti:'#c62828','ready-to-dismantle':'#8e24aa'};
-const has=o=>Number.isFinite(o.lat)&&Number.isFinite(o.lon);
+const has=o=>!!o&&Number.isFinite(o.lat)&&Number.isFinite(o.lon);
 function coord(a,b){const n=v=>{const t=String(v??'').trim().toUpperCase(),x=parseFloat(t.replace(',','.'));return t.endsWith('S')?-Math.abs(x):x};let lat=n(a),lon=n(b);if(Math.abs(lat)>90&&Math.abs(lon)<=90)[lat,lon]=[lon,lat];return Math.abs(lat)<=90&&Math.abs(lon)<=180?{lat,lon}:{}}
 const teksKoord=s=>{const m=String(s??'').match(/(-?\d+\.\d+)[\s,;]+(-?\d+\.\d+)/);return m?coord(m[1],m[2]):{}};
 const jarak=(a,b)=>map.distance([a.lat,a.lon],[b.lat,b.lon]);
+const gmapsUrl=o=>has(o)?`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.lat+','+o.lon)}`:'';
+const linkMaps=(o,label='Go to Location (Google Maps)')=>{
+ const u=gmapsUrl(o);
+ return u?`<p><a class="gmaps-btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">📍 ${esc(label)}</a></p>`:'<p class="m">Koordinat belum tersedia untuk membuka Google Maps.</p>';
+};
+
 let idx=null;
 const anggota=o=>{if(!idx){idx=new Map();for(const p of D.plg){const k=key(p.odp);if(!idx.has(k))idx.set(k,[]);idx.get(k).push(p)}}return idx.get(key(o.nama))||[]};
 const cap=o=>+o.kapasitas||+$('#cap').value;
@@ -155,10 +162,10 @@ const sisa=o=>cap(o)-(o.used!==undefined&&o.used!==''?+o.used:anggota(o).filter(
 function baris(r,k){
  const o={};for(const h in r)o[h.toLowerCase().replace(/[^a-z0-9]/g,'')]=String(r[h]??'').trim();
  const g=(...n)=>{for(const x of n)if(o[x])return o[x];return''};
- let c=coord(g('lat','latitude','latitudeodp','latitudeodc','latitudepole'),g('lon','lng','long','longitude','longitudeodp','longitudeodc','longitudepole'));
+ let c=coord(g('lat','latitude','latitudeodp','latitudeodc','latitudepole','latitudejc'),g('lon','lng','long','longitude','longitudeodp','longitudeodc','longitudepole','longitudejc'));
  if(!has(c))c=teksKoord(g('koordinat','titikkoordinat','titikkordinat','coordinate','coordinates'));
  if(k==='plg')return{telp:g('nomorteleponpelanggan'),port:g('portodp'),id:g('idpelanggan','customerid','id'),odp:g('odp','namaodp','kodeodp'),status:g('status','statuspelanggan'),nama:g('nama','namapelanggan','customername'),tanggal:g('tanggal','tanggaldaftar','tanggalaktivasi','createdat'),sales:g('sales','namasales'),paket:g('paket','namapaket','package','informasipaket'),...c,asli:r};
- return{nama:g('labelodp18','labelodp','kodeodp','nama','label','namaodc','namaodp','namatiang','labelpole','pole','name'),kapasitas:g('kapasitas','totalodpport','odpport','port'),used:g('portused'),st:g('odpstatus'),idle:g('portidle'),odc:g('labelodc14','labelodc','odc','namaodc'),...c,asli:r};
+ return{nama:g('labelodp18','labelodp','kodeodp','nama','label','namaodc','namaodp','namajc','labeljc','jc','namatiang','labelpole','pole','name'),kapasitas:g('kapasitas','totalodpport','odpport','port'),used:g('portused'),st:g('odpstatus'),idle:g('portidle'),odc:g('labelodc14','labelodc','odc','namaodc'),...c,asli:r};
 }
 function impor(rows,k){
  const x=(rows||[]).map(r=>baris(r,k));
@@ -209,7 +216,7 @@ function warnaOdp(o){
 function gambar(){
  net.clearLayers();const titik=[];
  const dot=(ch,o,color,r,label,klik)=>{const m=new Ikon([o.lat,o.lon],{radius:r,img:sprite(ch,color)}).bindTooltip(esc(label)).addTo(net);if(klik)m.on('click',klik);titik.push([o.lat,o.lon])};
- (mode==='semua'||mode==='pole'?D.tiang:[]).filter(has).forEach(t=>dot('🔘',t,warnaPole(t),5,t.nama));
+ (mode==='semua'||mode==='pole'?D.tiang:[]).filter(has).forEach(t=>dot('🔘',t,warnaPole(t),5,t.nama,()=>showPole(t)));
  const tampilOdp=mode==='semua'||mode==='odp'||mode==='odp_full'||mode==='odp_avail'||mode==='odp_issue';
  const listOdp=odpF().filter(o=>{
   if(mode==='odp_full')return sisa(o)<=0;
@@ -221,7 +228,8 @@ function gambar(){
   if(mode==='semua'){const c=D.odc.find(c=>key(c.nama)===key(o.odc));if(c&&has(c))L.polyline([[c.lat,c.lon],[o.lat,o.lon]],{color:'#0b6e99',weight:1,dashArray:'4'}).addTo(net)}
   dot('🔺',o,warnaOdp(o),8,o.nama,()=>showOdp(o));
  });
- (mode==='semua'||mode==='odc'?D.odc:[]).filter(has).forEach(o=>dot('🔺',o,'#dc2626',10,o.nama));
+ (mode==='semua'||mode==='odc'?D.odc:[]).filter(has).forEach(o=>dot('🔺',o,'#dc2626',10,o.nama,()=>showOdc(o)));
+ (mode==='semua'?(D.jc||[]):[]).filter(has).forEach(j=>dot('🟣',j,'#7c3aed',7,j.nama,()=>showJc(j)));
  (mode==='semua'||mode==='plg'?plgF():[]).filter(has).forEach(p=>dot('🏚️',p,warnaStatus[status(p.status)]||'#777',6,p.id,()=>showPlg(p)));
  return titik;
 }
@@ -261,12 +269,12 @@ $('#unduh').onclick=async()=>{
  finally{b.disabled=false}
 };
 function tab(t){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t))}
-function fokus(o){pick.clearLayers();L.circleMarker([o.lat,o.lon],{radius:13,color:'#d500f9',fill:false,weight:3}).addTo(pick);map.setView([o.lat,o.lon],18)}
+function fokus(o){pick.clearLayers();L.circleMarker([o.lat,o.lon],{radius:13,color:'#d500f9',fill:false,weight:3}).addTo(pick);map.setView([o.lat,o.lon],20)}
 
 function showPlg(p){
  tab('net');
  const o=D.odp.find(o=>key(o.nama)===key(p.odp)),pos=has(p)?p:o&&has(o)?o:null;
- $('#hasil').innerHTML=`<h3>Pelanggan ${esc(p.id)}</h3>`+tabel([['Status',status(p.status)],['ODP',p.odp||'-'],['ODC',o?.odc||'-'],['Jarak lurus ke ODP',o&&has(o)&&has(p)?Math.round(jarak(o,p))+' m'+(jarak(o,p)>+$('#max').value?' (melebihi batas, cek data)':''):'-'],['Koordinat pelanggan',has(p)?p.lat+', '+p.lon:'Belum ada (peta menunjuk ODP)'],...Object.entries(p.asli||{})]);
+ $('#hasil').innerHTML=`<h3>Pelanggan ${esc(p.id)}</h3>`+linkMaps(pos,'Go to Location (Google Maps)')+tabel([['Status',status(p.status)],['ODP',p.odp||'-'],['ODC',o?.odc||'-'],['Jarak lurus ke ODP',o&&has(o)&&has(p)?Math.round(jarak(o,p))+' m'+(jarak(o,p)>+$('#max').value?' (melebihi batas, cek data)':''):'-'],['Koordinat pelanggan',has(p)?p.lat+', '+p.lon:'Belum ada (peta menunjuk ODP)'],...Object.entries(p.asli||{})]);
  if(pos){
   fokus(pos);
   if(o&&has(o)&&has(p)){
@@ -279,9 +287,8 @@ function showPlg(p){
 }
 function showOdp(o){
  tab('net');
- const ang=anggota(o);
- const berKoord=ang.filter(has);
- $('#hasil').innerHTML=`<h3>${esc(o.nama)}</h3><p>Sisa port ${sisa(o)} dari ${cap(o)}. Port kosong: ${esc(o.idle||'-')}. Koordinat pelanggan: ${berKoord.length}/${ang.length}</p>`+tabel(ang.map(p=>[p.id,p.nama,status(p.status)]));
+ const ang=anggota(o),berKoord=ang.filter(has);
+ $('#hasil').innerHTML=`<h3>${esc(o.nama)}</h3>`+linkMaps(o,'Go to Location (Google Maps)')+`<p>Sisa port ${sisa(o)} dari ${cap(o)}. Port kosong: ${esc(o.idle||'-')}. Koordinat pelanggan: ${berKoord.length}/${ang.length}</p>`+tabel(ang.map(p=>[p.id,p.nama,status(p.status)]));
  if(!has(o))return;
  fokus(o);
  const pts=[[o.lat,o.lon]];
@@ -293,10 +300,38 @@ function showOdp(o){
    .addTo(pick);
   pts.push([p.lat,p.lon]);
  });
- if(pts.length>1)map.fitBounds(pts,{padding:[50,50],maxZoom:18});
+ if(pts.length>1)map.fitBounds(pts,{padding:[50,50],maxZoom:20});
 }
-
-$('#q').onkeydown=e=>{if(e.key!=='Enter')return;const k=key(e.target.value),p=D.plg.find(p=>key(p.id)===k),o=D.odp.find(o=>key(o.nama)===k);if(p)showPlg(p);else if(o)showOdp(o);else $('#hasil').textContent='Tidak ditemukan. Cek ID atau impor data di tab Data.'};
+function showOdc(o){
+ tab('net');
+ $('#hasil').innerHTML=`<h3>ODC ${esc(o.nama)}</h3>`+linkMaps(o,'Go to Location (Google Maps)')+tabel([['Koordinat',has(o)?o.lat+', '+o.lon:'-'],...Object.entries(o.asli||{})]);
+ if(has(o))fokus(o);
+}
+function showPole(t){
+ tab('net');
+ $('#hasil').innerHTML=`<h3>Pole ${esc(t.nama)}</h3>`+linkMaps(t,'Go to Location (Google Maps)')+tabel([['Koordinat',has(t)?t.lat+', '+t.lon:'-'],...Object.entries(t.asli||{})]);
+ if(has(t))fokus(t);
+}
+function showJc(j){
+ tab('net');
+ $('#hasil').innerHTML=`<h3>JC ${esc(j.nama)}</h3>`+linkMaps(j,'Go to Location (Google Maps)')+tabel([['Koordinat',has(j)?j.lat+', '+j.lon:'-'],...Object.entries(j.asli||{})]);
+ if(has(j))fokus(j);
+}
+$('#q').onkeydown=e=>{
+ if(e.key!=='Enter')return;
+ const k=key(e.target.value);
+ const p=D.plg.find(p=>key(p.id)===k);
+ const o=D.odp.find(o=>key(o.nama)===k);
+ const c=D.odc.find(o=>key(o.nama)===k);
+ const t=D.tiang.find(o=>key(o.nama)===k);
+ const j=(D.jc||[]).find(o=>key(o.nama)===k);
+ if(p)showPlg(p);
+ else if(o)showOdp(o);
+ else if(c)showOdc(c);
+ else if(t)showPole(t);
+ else if(j)showJc(j);
+ else $('#hasil').textContent='Tidak ditemukan. Cek ID/nama atau muat ulang data di tab Data.';
+};
 
 function rute(a,b){
  const span=+$('#span').value,max=+$('#max').value;
@@ -338,9 +373,9 @@ function ringkas(){
  const masalah=odpF().map(o=>[o.nama,anggota(o).filter(p=>status(p.status)==='Isolir').length,sisa(o)]).filter(r=>r[1]||r[2]<=0).sort((a,b)=>b[1]-a[1]);
  $('#kOut').innerHTML=`<h3>Status ${P.length} pelanggan</h3>${tabel(hitung(P,p=>status(p.status)))}<h3>ODP perlu perhatian (nama, Isolir, sisa port)</h3>${tabel(masalah)}<h3>ODP pelanggan tidak cocok: ${yatim.length}</h3>${tabel(yatim.slice(0,50).map(p=>[p.id,p.odp||'(kosong)']))}`;
  $('#pros').innerHTML=tabel(D.pros.slice(-10).reverse().map(p=>[p.tanggal,p.nama,p.odp||'belum ada ODP']));
- $('#info').textContent=`Termuat: ${D.odc.length} ODC, ${D.odp.length} ODP, ${D.tiang.length} tiang, ${D.plg.length} pelanggan.`;
+ $('#info').textContent=`Termuat: ${D.odc.length} ODC, ${D.odp.length} ODP, ${D.tiang.length} tiang, ${(D.jc||[]).length} JC, ${D.plg.length} pelanggan.`;
 }
-function semua(zoom){idx=null;const t=gambar();ringkas();kartu();daftar();if(zoom&&t.length)map.fitBounds(t,{maxZoom:17});setTimeout(()=>map.invalidateSize(),80)}
+function semua(zoom){idx=null;const t=gambar();ringkas();kartu();daftar();if(zoom&&t.length)map.fitBounds(t,{maxZoom:19});setTimeout(()=>map.invalidateSize(),80)}
 window.addEventListener('resize',()=>map.invalidateSize());
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 ['#max','#span','#cap'].forEach(s=>$(s).onchange=()=>semua());
@@ -350,7 +385,7 @@ async function muat(){
  try{
   const r=await panggilServer('ambilData');
   D=kosong();D.pros=r.pros||[];
-  impor(r.plg,'plg');impor(r.aset,'odp');impor(r.tiang,'tiang');impor(r.odc,'odc');
+  impor(r.plg,'plg');impor(r.aset,'odp');impor(r.tiang,'tiang');impor(r.odc,'odc');impor(r.jc,'jc');
   for(const o of D.odp)if(o.odc&&!D.odc.some(c=>key(c.nama)===key(o.odc)))D.odc.push({nama:o.odc});
   pick.clearLayers();$('#hasil').textContent='';semua(true);
  }catch(e){$('#jml').textContent=$('#hasil').textContent='Gagal memuat: '+e.message}
