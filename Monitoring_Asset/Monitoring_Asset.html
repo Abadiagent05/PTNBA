@@ -177,12 +177,12 @@ pilih.onAdd=()=>{const e=document.createElement('select');e.style.width='auto';
  L.DomEvent.disableClickPropagation(e);return e};
 
 function odpBermasalah(o){
- return anggota(o).some(p=>['Isolir','Berhenti','ready-to-dismantle'].includes(status(p.status)));
+  return anggota(o).some(p=>['Isolir','Berhenti','ready-to-dismantle'].includes(status(p.status)));
 }
 function warnaOdp(o){
- if(odpBermasalah(o))return '#f97316';
- if(sisa(o)<=0)return '#dc2626';
- return '#16a34a';
+  if(odpBermasalah(o))return '#f97316';
+  if(sisa(o)<=0)return '#dc2626';
+  return '#16a34a';
 }
 
 function gambar(){
