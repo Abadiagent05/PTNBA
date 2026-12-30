@@ -25,7 +25,8 @@
     .row-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
     .field{margin-bottom:10px}.field:last-child{margin-bottom:0}
     label{display:block;font-size:11.5px;font-weight:700;color:#374151;margin-bottom:4px}
-    input,select,textSTASIUN{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;font-size:14.5px;background:#f9fafb;color:var(--ink)}
+    input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;font-size:14.5px;background:#f9fafb;color:var(--ink);font-family:inherit}
+    textarea{resize:vertical;min-height:64px}
     input[readonly]{background:#eef2f7;color:#475569;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px}
 
     /* Item Card Multi-Category */
@@ -138,9 +139,9 @@
         </div>
         <div class="row-2">
           <div class="field"><label for="receiverInput">RECEIVER</label><input type="text" id="receiverInput" /></div>
-          <div class="field"><label for="tujuanInput">TUJUAN</label><input type="text" id="tujuanInput" /></div>
+          <div class="field"><label for="tujuanInput">TUJUAN</label><select id="tujuanInput"></select></div>
         </div>
-        <div class="field"><label for="REMARK">REMARK</label><textSTASIUN id="REMARK" rows="2"></textSTASIUN></div>
+        <div class="field"><label for="REMARK">REMARK</label><textarea id="REMARK" rows="2"></textarea></div>
       </section>
 
       <div class="dock">
@@ -170,7 +171,10 @@
     const REGION = ['JABODETABEK', 'BANTEN', 'JAWA BARAT', 'JAWA TENGAH', 'JAWA TIMUR'];
     const STASIUN = ['BEKASI TIMUR', 'CAKUNG', 'KRANJI', 'TAMBUN'];
     const MASTER = {
-      TYPE: ['INBOUND', 'OUTBOUND'], REGIONAL: REGION, STASIUN: STASIUN,
+      TYPE: ['INBOUND', 'OUTBOUND'],
+      REGIONAL: REGION,
+      STASIUN: STASIUN,
+      TUJUAN: ['Pembangunan', 'IKR', 'Maintenance'],
       PROJECT: ['FTTH', 'FWA', 'BACKBONE', 'INTERKONKSI', 'BOQ', 'Internal Stock'],
       CATEGORY: ['FIBER OPTIC', 'POLE', 'ONT', 'OTB', 'ODC', 'ODP', 'Stainless Belt', 'PRECON', 'Patchcord', 'CLAMP', 'X-FRAME', 'CLOSURE', 'HDPE'],
       UNIT: ['PCS', 'M', 'ROLL', 'SET', 'BOX', 'UNIT'],
@@ -340,8 +344,9 @@
       fillSelect($('regionalInput'), MASTER.REGIONAL);
       fillSelect($('STASIUNInput'), MASTER.STASIUN);
       fillSelect($('projectInput'), MASTER.PROJECT);
+      fillSelect($('tujuanInput'), MASTER.TUJUAN);
       $('idInput').value = generateTrxId();
-      ['WAREHOUSE','PARTNER','poNumberInput','doNumberInput','receiverInput','tujuanInput','REMARK'].forEach(id => $(id).value = '');
+      ['WAREHOUSE','PARTNER','poNumberInput','doNumberInput','receiverInput','REMARK'].forEach(id => $(id).value = '');
       $('itemsContainer').innerHTML = '';
       createItemCard();
     }
@@ -355,11 +360,11 @@
 
     function renderHistory() {
       const q = ($('historySearch').value || '').trim().toLowerCase();
-      const rows = historyRows.filter(r => !q || [r.ID,r.REF_ID,r.MATERIAL_NAME,r.MATERIAL_CODE,r.PO_NUMBER,r.REGIONAL,r.TYPE].some(v => String(v||'').toLowerCase().includes(q))).slice(0, 50);
+      const rows = historyRows.filter(r => !q || [r.ID,r.REF_ID,r.MATERIAL_NAME,r.MATERIAL_CODE,r.PO_NUMBER,r.REGIONAL,r.AREA,r.TUJUAN,r.TYPE].some(v => String(v||'').toLowerCase().includes(q))).slice(0, 50);
       if (!rows.length) { $('historyList').innerHTML = '<div class="hist-empty">Tidak ada transaksi riwayat.</div>'; return; }
       $('historyList').innerHTML = rows.map(r => {
         const t = String(r.TYPE||'').toUpperCase();
-        return `<div class="hist-card"><div class="hist-top"><span class="hist-id">${esc(r.ID||'-')}</span><span class="hist-type ${t==='OUTBOUND'?'out':'in'}">${esc(t||'TRX')}</span></div><div class="hist-mat">${esc(r.MATERIAL_NAME||'-')} · ${esc(r.QTY||0)} ${esc(r.UNIT||'')}</div><div class="hist-meta"><span>${esc(r.DATE||'-')}</span><span>${esc(r.REGIONAL||'-')}</span>${r.PO_NUMBER ? `<span>PO: ${esc(r.PO_NUMBER)}</span>` : ''}</div></div>`;
+        return `<div class="hist-card"><div class="hist-top"><span class="hist-id">${esc(r.ID||'-')}</span><span class="hist-type ${t==='OUTBOUND'?'out':'in'}">${esc(t||'TRX')}</span></div><div class="hist-mat">${esc(r.MATERIAL_NAME||'-')} · ${esc(r.QTY||0)} ${esc(r.UNIT||'')}</div><div class="hist-meta"><span>${esc(r.DATE||'-')}</span><span>${esc(r.REGIONAL||'-')}</span>${r.AREA ? `<span>${esc(r.AREA)}</span>` : ''}${r.TUJUAN ? `<span>${esc(r.TUJUAN)}</span>` : ''}${r.PO_NUMBER ? `<span>PO: ${esc(r.PO_NUMBER)}</span>` : ''}</div></div>`;
       }).join('');
     }
 
@@ -447,13 +452,15 @@
             const photo = await readFileAsBase64(photoFile);
             const surat = await readFileAsBase64(suratFile);
 
+            const stasiunVal = $('STASIUNInput').value;
             const payload = {
               ID: itemId,
               REF_ID: batchId,
               DATE: $('DATE').value,
               TYPE: $('typeInput').value,
               REGIONAL: $('regionalInput').value,
-              STASIUN: $('STASIUNInput').value,
+              AREA: stasiunVal,
+              STASIUN: stasiunVal,
               WAREHOUSE: $('WAREHOUSE').value,
               PARTNER: $('PARTNER').value,
               PROJECT: $('projectInput').value,
